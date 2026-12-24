@@ -18,7 +18,22 @@ describe("followUpState", () => {
 
   it("is quiet when there is a next step or the card moved on", () => {
     expect(followUpState({ ...base, nextStep: { text: "Rozmowa" } }, NOW)?.due).toBe(false);
-    expect(followUpState({ ...base, status: "interview" }, NOW)).toBeUndefined();
+    expect(followUpState({ ...base, status: "offer" }, NOW)).toBeUndefined();
+  });
+
+  it("is not put off by the user's own notes", () => {
+    expect(followUpState({ ...base, events: [{ at: "2026-11-10T08:00:00Z", kind: "note", text: "" }] }, NOW)).toMatchObject({ due: true, quietDays: 9 });
+  });
+
+  it("asks about the decision 5 days after the interview, with a fresh count of reminders", () => {
+    const events = [
+      { at: "2026-10-20T10:00:00Z", kind: "follow_up" as const, text: "" },
+      { at: "2026-10-28T10:00:00Z", kind: "interview_invite" as const, text: "" },
+    ];
+    const talk = (date: string) => ({ ...base, status: "interview" as const, events, nextStep: { text: "Rozmowa", date } });
+    expect(followUpState(talk("2026-11-05"), NOW)).toMatchObject({ stage: "interview", due: true, count: 0, quietDays: 5 });
+    expect(followUpState(talk("2026-11-07"), NOW)?.due).toBe(false);
+    expect(followUpState(talk("2026-11-20"), NOW)?.due).toBe(false);
   });
 });
 
@@ -37,6 +52,12 @@ describe("followUpDraft", () => {
     expect(d.body).toContain("przesłanej 01.11.2026");
     expect(d.body).toContain("z Java i Spring");
     expect(d.body.endsWith("Jan Kowalski")).toBe(true);
+  });
+
+  it("asks about the decision after an interview", () => {
+    const d = followUpDraft({ ...job, status: "interview" });
+    expect(d.subject).toBe("Rozmowa na stanowisko Java Developer: kolejne kroki");
+    expect(d.body).toContain("dziękuję za rozmowę");
   });
 
   it("switches to English and to a second reminder", () => {

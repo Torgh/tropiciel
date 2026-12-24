@@ -35,7 +35,7 @@ describe("Tropiciel MCP server", () => {
   it("lists its tools", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
-      ["add_job_links", "add_jobs", "compare_pay", "get_document", "get_job", "get_market_insights", "get_overview", "get_profile", "import_cv", "list_jobs", "log_events", "read_email", "rate_jobs", "save_company_research", "refilter_inbox", "save_document", "save_learning_plan", "scan_portals", "update_job", "update_profile"].sort(),
+      ["add_job_links", "add_jobs", "compare_pay", "get_document", "get_job", "get_market_insights", "get_overview", "get_profile", "import_cv", "list_jobs", "list_skipped", "log_events", "read_email", "rate_jobs", "save_application_package", "save_company_research", "save_target_companies", "refilter_inbox", "save_document", "save_learning_plan", "scan_portals", "update_job", "update_profile"].sort(),
     );
   });
 
@@ -165,6 +165,40 @@ describe("Tropiciel MCP server", () => {
     expect(await call("save_document", { job_id: id, kind: "cv", markdown: "# Jan Kowalski\n\n## Doświadczenie\n- Allegro" })).toMatch(/\?job=/);
     expect(await call("get_document", { job_id: id, kind: "cv" })).toMatch(/# Jan Kowalski/);
     expect(await call("get_job", { job_id: id })).toMatch(/Dokumenty: CV \(/);
+  });
+
+  it("prepares a package, queues it for sending and keeps the sent version", async () => {
+    const added = await call("add_jobs", { jobs: [{ title: "Java Lead", company: "Epsilon", url: "https://example.com/e", source: "other", work_mode: "remote" }], force: true });
+    const id = added.match(/\[([\w-]+)\]/)![1];
+    await call("update_job", { job_ids: [id], status: "interesting" });
+    expect(await call("get_overview")).toMatch(/Wyślij dziś[\s\S]*Epsilon.*brak pakietu/);
+    const saved = await call("save_application_package", { job_id: id, cv: "# Jan v1", letter: "Dzień dobry", answers: "## Okres wypowiedzenia\n[do uzupełnienia]", language: "pl" });
+    expect(saved).toMatch(/→ Aplikuję/);
+    expect(saved).toMatch(/do uzupełnienia przez użytkownika: 1/);
+    await call("update_job", { job_ids: [id], status: "applied", channel: "referral", contact: { name: "Anna", email: "anna@epsilon.pl" } });
+    await call("save_document", { job_id: id, kind: "cv", markdown: "# Jan v2" });
+    expect(await call("get_document", { job_id: id, kind: "cv", sent: true })).toMatch(/# Jan v1/);
+    expect(await call("get_document", { job_id: id, kind: "cv" })).toMatch(/# Jan v2/);
+    const job = await call("get_job", { job_id: id });
+    expect(job).toMatch(/Kontakt: Anna, anna@epsilon\.pl/);
+    expect(job).toMatch(/Wysłano: \S+ \(Polecenie\)/);
+    expect(await call("get_market_insights", { days: 0 })).toMatch(/Kanały .*Polecenie 1 \/ 0 \/ 0/);
+  });
+
+  it("turns a single portal off without naming the others", async () => {
+    await call("update_profile", { sources: { linkedin: false } });
+    const sources = (await call("get_profile", { include_cv: false })).match(/Źródła: .*/)![0];
+    expect(sources).toContain("Just Join IT");
+    expect(sources).not.toContain("LinkedIn");
+  });
+
+  it("keeps the list of target companies", async () => {
+    await call("save_target_companies", { companies: [{ name: "Acme", careers_url: "https://acme.example/kariera" }, { name: "Beta", careers_url: "https://jobs.lever.co/beta" }] });
+    expect(await call("get_overview")).toMatch(/Strony kariery do sprawdzenia:\n- Acme/);
+    expect(await call("save_target_companies", { checked: ["acme"] })).toMatch(/Beta.*skan automatyczny/);
+    expect(await call("get_overview")).not.toMatch(/Strony kariery/);
+    expect(await call("save_target_companies", { remove: ["Acme", "Beta"] })).toMatch(/pusta/);
+    expect(await call("list_skipped")).toMatch(/Brak odfiltrowanych/);
   });
 
   it("compares UoP and B2B pay with the user's settings", async () => {

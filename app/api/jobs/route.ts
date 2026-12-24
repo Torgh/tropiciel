@@ -23,6 +23,7 @@ export async function GET() {
         keywords: profile.keywords,
         onboarding: profile.onboarding,
         pay: profile.pay,
+        targetCompanies: profile.targetCompanies,
         cvFileName: profile.cv?.fileName,
         cvHash: profile.cv?.hash,
         // Lets the cards highlight the skills found in the CV.

@@ -28,7 +28,7 @@ i kalkulator „na rękę” działają tak samo dla każdego zawodu.
 
 ## Widoki
 
-- **Dziś** (start) – co jest do zrobienia, z przyciskiem przy każdej rzeczy (rozmowa → przygotowanie, cisza →
+- **Dziś** (start) – kolejka **Wyślij dziś** (do 5 aplikacji: wygasające, przygotowane i najlepiej ocenione), co jest do zrobienia, z przyciskiem przy każdej rzeczy (rozmowa → przygotowanie, cisza →
   szkic follow-upu, wygasająca oferta), 3 najlepsze nowe oferty do decyzji jednym kliknięciem, stan pipeline'u,
   bieżący tydzień i następny punkt planu nauki.
 - **Skrzynka** – nowe oferty jako lista (najlepiej ocenione na górze) z otwartą ofertą obok. Szybkie decyzje
@@ -36,7 +36,7 @@ i kalkulator „na rękę” działają tak samo dla każdego zawodu.
   portalu, `Z` cofnij, `/` szukaj.
 - **Pipeline** – to, co w toku, jako lista pogrupowana po etapach (każda aplikacja w jednym wierszu z następnym
   krokiem i ostrzeżeniami) albo kanban: Ciekawe → Aplikuję → Wysłane → Rozmowy → Oferta (+ Zamknięte).
-- **Rynek** – widełki, technologie, braki, źródła i Twój lejek (niżej).
+- **Rynek** – widełki, technologie, braki, źródła, kanały aplikacji, powody odrzucenia i Twój lejek (niżej).
 - **Kalkulator** – B2B ↔ UoP „na rękę” (niżej).
 
 | Skrzynka | Pipeline (kanban) |
@@ -99,7 +99,16 @@ Zrzuty ekranu w tym README pokazują właśnie te dane (fikcyjne firmy).
    - podaje krótkie podsumowanie najlepszych ofert i przypomina o follow-upach.
 3. Na ekranie **Dziś** odhaczasz to, co ważne: decyzje w Skrzynce, przygotowanie do rozmowy, follow-upy.
 
-Skan bez Claude'a: przycisk **Skanuj** w nagłówku albo `bun run scan` (np. z Harmonogramu zadań Windows).
+Skan bez Claude'a: przycisk **Skanuj** w nagłówku albo `bun run scan`.
+
+### Automatycznie (Windows)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\windows\install.ps1            # skan codziennie o 7:30, tablica po zalogowaniu
+powershell -ExecutionPolicy Bypass -File scripts\windows\install.ps1 -Remove    # wyłączenie
+```
+
+Bez uprawnień administratora. Logi są w `%LOCALAPPDATA%\Tropiciel`. Nowe oferty ocenia Claude przy najbliższym „co nowego?”.
 
 ## Skąd biorą się oferty
 
@@ -111,6 +120,7 @@ Skan bez Claude'a: przycisk **Skanuj** w nagłówku albo `bun run scan` (np. z H
 | Remotive, Himalayas | opcjonalnie: praca zdalna z zagranicy, tylko oferty otwarte dla Polski / Europy (domyślnie wyłączone) |
 | LinkedIn | **link** (Claude sam czyta publiczną stronę oferty, `add_job_links`) albo **zrzut ekranu** alertu / listy (`add_jobs`); opcjonalnie publiczna wyszukiwarka (domyślnie wyłączona) |
 | Pracuj.pl, theprotocol.it, OLX | **zrzut ekranu** oferty lub listy (`add_jobs`) – te portale blokują automaty, więc ich linki nie są pobierane |
+| Firmy docelowe | lista w Ustawieniach; strony kariery w Greenhouse, Lever i Ashby czyta skan, o pozostałych ekran Dziś przypomina raz w tygodniu |
 | dowolny link | wklej go Claude'owi: „dodaj tę ofertę do Tropiciela” (`add_job_links`, dane oferty ze strony) |
 | zapisany e-mail (.eml) | alert z LinkedIna, Pracuj.pl czy OLX albo odpowiedź pracodawcy zapisana jako plik (Gmail: ⋮ → „Pobierz wiadomość”); podaj Claude'owi ścieżkę (`read_email`) – bez podłączania skrzynki |
 | Gmail (opcjonalnie) | alerty e-mail z LinkedIna i Pracuj.pl, jeśli podłączysz Gmail w Claude |
@@ -121,7 +131,12 @@ karta się uzupełni.
 Skan przepuszcza tylko oferty zgodne z Twoimi ustawieniami: **tytuł** (albo tagi technologii) musi zawierać
 którąś z fraz – w tej kolejności, np. „head of engineering” pasuje też do „Head of Software Engineering” – bo
 wyszukiwarki portali są bardzo luźne; do tego **umowa**, poziom, tryb pracy i miasta, widełki, wykluczenia, a oferty
-zdalne z siedzibą za granicą odpadają (poza Remotive / Himalayas). Po zmianie ustawień `bun run refilter`
+zdalne z siedzibą za granicą odpadają (poza Remotive / Himalayas). Frazy o kierowaniu inżynierami łapią też inne nazwy
+tej samej roli („VP of Engineering”, „Engineering Team Leader”, „Kierownik zespołu programistów”). Każdy portal i fraza
+mają własną datę ostatniego udanego skanu, więc awaria jednego portalu nie tworzy luki.
+
+Odrzucone przez filtry oferty z powodami są na liście **Odfiltrowane** (link w Skrzynce, w Claude `list_skipped`):
+pojedynczą można dodać mimo filtra, a po zmianie ustawień pasujące wracają same przy następnym skanie. Po zmianie ustawień `bun run refilter`
 (albo Claude: `refilter_inbox`) pokazuje nowe oferty, które już nie pasują, i na żądanie je usuwa.
 
 Ta sama oferta znaleziona na kilku portalach to jedna karta z kilkoma linkami. Wynagrodzenia są przeliczane
@@ -146,6 +161,11 @@ jako nieaktualne.
   newsy (zwolnienia, finansowanie) i opinie pracowników (GoWork.pl, Glassdoor, Reddit, 4programmers). Wynik –
   oceny z linkami, plusy, minusy i rzeczy do dopytania – jest w zakładce **Firma** każdej oferty tej firmy.
   Research starszy niż 60 dni jest proponowany ponownie.
+- **Pakiet aplikacyjny** – „przygotuj pakiet do oferty <id>” (albo do kilku naraz): CV, list i odpowiedzi do
+  formularza w jednym kroku, z listą braków i pól do uzupełnienia. Po oznaczeniu **Wysłane** Tropiciel zachowuje wersję,
+  która poszła do firmy, nawet gdy później zmienisz dokument.
+- **Kontakt i kanał** – rekruter (imię, e-mail, telefon, LinkedIn) oraz droga aplikacji: portal, strona firmy,
+  polecenie, rekruter. Nadawca maila od firmy zapisuje się sam, a **Rynek** porównuje odsetek odpowiedzi kanałów.
 - **Dopasowane CV i list motywacyjny** – „przygotuj CV i list do oferty <id>”. Claude układa Twoje prawdziwe
   doświadczenie pod tę ofertę (kolejność, akcenty, słowa kluczowe z ogłoszenia, które CV faktycznie potwierdza –
   bez dopisywania niczego) i krótki, konkretny list. W zakładce **Aplikacja**: podgląd, edycja, **PDF** (widok A4
@@ -157,7 +177,8 @@ jako nieaktualne.
   od rekrutera). Ekran Dziś pokazuje, kiedy maile były sprawdzane ostatnio.
 - **Follow-up** – po 7 dniach ciszy panel oferty podpowiada przypomnienie: gotowy szkic (PL/EN, neutralny
   płciowo) do skopiowania albo otwarcia w poczcie, potem „Zapisz jako wysłane”. Po 2 przypomnieniach bez odpowiedzi
-  Tropiciel proponuje zamknięcie.
+  Tropiciel proponuje zamknięcie. Po rozmowie przypomina o zapisaniu wyniku, a po 5 dniach ciszy o pytaniu o decyzję.
+- **Kalendarz** – następny krok z datą i godziną pobierzesz jako plik .ics (**Do kalendarza**).
 - **Przygotowanie do rozmowy** – w kolumnie Rozmowy: „przygotuj mnie do rozmowy <id>”. Claude zapisuje dokument
   z pytaniami technicznymi, Twoimi przykładami (STAR), pytaniami do firmy i kwotą do podania (PDF / DOCX).
 - **Negocjacje** – na etapie Rozmowy / Oferta panel porównuje propozycję firmy z widełkami, rynkiem dla poziomu
@@ -197,7 +218,7 @@ z radą, żeby przed aplikacją zapytać, czy rekrutacja trwa.
 ## Narzędzia MCP
 
 `get_overview`, `scan_portals`, `add_jobs`, `add_job_links`, `list_jobs`, `get_job`, `rate_jobs`, `save_company_research`, `refilter_inbox`,
-`log_events`, `save_document`, `get_document`, `compare_pay`, `get_market_insights`, `save_learning_plan`,
+`list_skipped`, `save_target_companies`, `log_events`, `save_application_package`, `save_document`, `get_document`, `compare_pay`, `get_market_insights`, `save_learning_plan`,
 `update_job`, `get_profile`, `update_profile`, `import_cv`.
 
 ## Rozwój

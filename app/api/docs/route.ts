@@ -12,13 +12,13 @@ function kindOf(v: unknown): DocKind {
   return v as DocKind;
 }
 
-/** ?id=&doc=cv|letter&format=docx|txt – the tailored document as a file. */
+/** ?id=&doc=cv|letter|answers|prep&format=docx|txt[&sent=1] – the tailored document (or the version that was sent) as a file. */
 export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams;
   try {
     const job = readDb().jobs[q.get("id") ?? ""];
     const kind = kindOf(q.get("doc"));
-    const doc = job?.documents?.[kind];
+    const doc = (q.get("sent") ? job?.sent?.documents : job?.documents)?.[kind];
     if (!job || !doc) throw new NotFound("Ta oferta nie ma jeszcze takiego dokumentu.");
     const name = docTitle(job, kind);
     const ascii = name

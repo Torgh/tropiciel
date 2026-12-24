@@ -2,13 +2,17 @@ import type { Job } from "./types";
 
 /** Days without an answer after which a reminder is due (again). */
 export const FOLLOW_UP_DAYS = 7;
+/** Days of silence after an interview before asking about the decision. */
+export const AFTER_INTERVIEW_DAYS = 5;
 /** After this many reminders without an answer, suggest letting the application go. */
 export const MAX_FOLLOW_UPS = 2;
 
 export interface FollowUpState {
+  /** Waiting for an answer to the application, or for the decision after an interview. */
+  stage: "applied" | "interview";
   /** Reminders already sent. */
   count: number;
-  /** Days since the last thing that happened (sending, a reminder, any entry in the history). */
+  /** Days since the last contact (sending, a reminder, an e-mail, the interview); own notes do not count. */
   quietDays: number;
   /** A reminder is due now. */
   due: boolean;
@@ -16,18 +20,28 @@ export interface FollowUpState {
   giveUp: boolean;
 }
 
+const CONTACT_KINDS = new Set(["sent", "follow_up", "reply", "interview_invite", "task", "rejection", "offer"]);
+const COMPANY_KINDS = new Set(["reply", "interview_invite", "task"]);
+
 /** Whether the user should send a reminder about an application still waiting for an answer. */
 export function followUpState(job: Pick<Job, "status" | "statusChangedAt" | "appliedAt" | "events" | "nextStep">, now = Date.now()): FollowUpState | undefined {
-  if (job.status !== "applied") return undefined;
-  const times = [job.statusChangedAt, job.appliedAt && `${job.appliedAt}T00:00:00Z`, ...(job.events ?? []).map((e) => e.at)]
+  if (job.status !== "applied" && job.status !== "interview") return undefined;
+  const contacts = (job.events ?? []).filter((e) => CONTACT_KINDS.has(e.kind));
+  const today = new Date(now).toISOString().slice(0, 10);
+  // A step whose day has passed (the interview took place) no longer holds the reminder back.
+  const past = job.nextStep?.date && job.nextStep.date < today ? job.nextStep.date : undefined;
+  const planned = !!job.nextStep && !past;
+  const times = [job.statusChangedAt, job.appliedAt && `${job.appliedAt}T00:00:00Z`, past && `${past}T00:00:00Z`, ...contacts.map((e) => e.at)]
     .filter((t): t is string => !!t)
     .map((t) => Date.parse(t))
     .filter((t) => !Number.isNaN(t));
   const last = Math.max(...times);
   const quietDays = Math.floor((now - last) / 86_400_000);
-  const count = (job.events ?? []).filter((e) => e.kind === "follow_up").length;
-  const quiet = quietDays >= FOLLOW_UP_DAYS && !job.nextStep;
-  return { count, quietDays, due: quiet && count < MAX_FOLLOW_UPS, giveUp: quiet && count >= MAX_FOLLOW_UPS };
+  // Reminders since the company last wrote: after a reply or an interview the count starts again.
+  const lastAnswer = Math.max(0, past ? Date.parse(`${past}T00:00:00Z`) : 0, ...contacts.filter((e) => COMPANY_KINDS.has(e.kind)).map((e) => Date.parse(e.at)));
+  const count = contacts.filter((e) => e.kind === "follow_up" && Date.parse(e.at) >= lastAnswer).length;
+  const quiet = quietDays >= (job.status === "interview" ? AFTER_INTERVIEW_DAYS : FOLLOW_UP_DAYS) && !planned;
+  return { stage: job.status, count, quietDays, due: quiet && count < MAX_FOLLOW_UPS, giveUp: quiet && count >= MAX_FOLLOW_UPS };
 }
 
 const EN_WORDS = /\b(the|and|you|with|will|our|we|are|for|experience|team|skills)\b/gi;
@@ -66,13 +80,26 @@ export interface FollowUpDraft {
  * (role, date, the skills that match), no pressure. The user edits it before sending.
  */
 export function followUpDraft(
-  job: Pick<Job, "title" | "company" | "appliedAt" | "statusChangedAt" | "events" | "documents" | "description" | "summary">,
+  job: Pick<Job, "title" | "company" | "appliedAt" | "statusChangedAt" | "events" | "documents" | "description" | "summary"> & { status?: Job["status"] },
   opts: { name?: string; matched?: string[] } = {},
 ): FollowUpDraft {
   const language = offerLanguage(job);
   const second = (job.events ?? []).some((e) => e.kind === "follow_up");
   const sentOn = job.appliedAt ?? job.statusChangedAt.slice(0, 10);
   const skills = (opts.matched ?? []).slice(0, 2);
+  if (job.status === "interview") {
+    return language === "en"
+      ? {
+          language,
+          subject: `Interview for ${job.title}: next steps`,
+          body: ["Hello,", "", `Thank you again for the conversation about the ${job.title} position at ${job.company}. I remain very interested. Could you let me know what the next steps are and when I can expect a decision?`, "", "If you need anything else from me, I will be glad to send it.", "", "Best regards,", opts.name ?? "[Your name]"].join("\n"),
+        }
+      : {
+          language,
+          subject: `Rozmowa na stanowisko ${job.title}: kolejne kroki`,
+          body: ["Dzień dobry,", "", `jeszcze raz dziękuję za rozmowę o stanowisku ${job.title} w ${job.company}. Rola nadal bardzo mnie interesuje. Czy mogę prosić o informację, jakie są kolejne kroki i kiedy można spodziewać się decyzji?`, "", "Jeśli potrzebują Państwo ode mnie czegoś jeszcze, chętnie to prześlę.", "", "Pozdrawiam serdecznie,", opts.name ?? "[Imię i nazwisko]"].join("\n"),
+        };
+  }
   if (language === "en") {
     const fit = skills.length ? ` My experience with ${skills.join(" and ")} matches what you are looking for, and I would be glad to tell you more about it.` : "";
     const lines = second

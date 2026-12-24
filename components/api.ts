@@ -12,7 +12,11 @@ export async function api<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 /** A change to a card; nextStep null clears it. */
-export type JobUpdate = Partial<Omit<Job, "nextStep" | "offered">> & { nextStep?: Job["nextStep"] | null; offered?: Job["offered"] | null };
+export type JobUpdate = Partial<Omit<Job, "nextStep" | "offered" | "contact" | "channel" | "dismissReason">> & {
+  contact?: Job["contact"] | null;
+  channel?: Job["channel"] | null;
+  dismissReason?: Job["dismissReason"] | null;
+  nextStep?: Job["nextStep"] | null; offered?: Job["offered"] | null };
 
 const POLL_MS = 8000;
 
@@ -20,6 +24,8 @@ export interface UndoEntry {
   label: string;
   /** The previous values of the fields that changed, per job. */
   before: { id: string; patch: JobUpdate }[];
+  /** Offers just turned down: the toast asks why. */
+  dismissed?: string[];
 }
 
 /**
@@ -86,7 +92,7 @@ export function useBoard() {
           for (const k of Object.keys(patch) as (keyof JobUpdate)[]) (prev as Record<string, unknown>)[k] = job?.[k as keyof Job] ?? null;
           return { id, patch: prev };
         });
-        setUndo({ label: undoLabel, before });
+        setUndo({ label: undoLabel, before, dismissed: patch.status === "closed" && patch.closedReason === "not_for_me" ? ids : undefined });
       }
       return send(ids.map((id) => ({ id, patch })));
     },

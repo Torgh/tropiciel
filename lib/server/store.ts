@@ -2,12 +2,13 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { DEFAULT_PROFILE, type Db, type Profile } from "../types";
+import { DEFAULT_PROFILE, type Db, type Profile, type SkippedOffer } from "../types";
 
 /**
  * Everything lives in one folder (TROPICIEL_HOME, ~/.tropiciel by default), outside the repo:
  *   jobs.json     offers + scan log
  *   profile.json  search settings + CV text
+ *   skipped.json  offers the last scans filtered out, with the reason
  *   cv/           the uploaded CV file
  * The web app and the MCP server both read and write it, so every write takes a lock file.
  */
@@ -80,10 +81,11 @@ async function withLock<T>(fn: () => T | Promise<T>): Promise<T> {
   }
 }
 
-const EMPTY_DB: Db = { version: 0, jobs: {}, scans: [] };
+/** A new object every time: updateDb changes it in place. */
+const emptyDb = (): Db => ({ version: 0, jobs: {}, scans: [] });
 
 export function readDb(): Db {
-  return readJson<Db>("jobs.json", EMPTY_DB);
+  return readJson<Db>("jobs.json", emptyDb());
 }
 
 /** Read-modify-write under the lock. `fn` changes the db in place and may return a result. */
@@ -95,6 +97,15 @@ export async function updateDb<T>(fn: (db: Db) => T | Promise<T>): Promise<T> {
     writeJson("jobs.json", db);
     return result;
   });
+}
+
+export function readSkipped(): SkippedOffer[] {
+  return readJson<SkippedOffer[]>("skipped.json", []);
+}
+
+/** Call it inside updateDb: the same lock covers both files. */
+export function writeSkipped(list: SkippedOffer[]) {
+  writeJson("skipped.json", list);
 }
 
 export function readProfile(): Profile {

@@ -13,7 +13,9 @@ Formerly JobDeck: `JOBDECK_HOME`, `~/.jobdeck` and the old localStorage keys are
   remote-controlled browser clicking through portals, also not in the user's logged-in session. Pasted links: `add_job_links` → `offerFromLink`
   (LinkedIn guest job page or JSON-LD JobPosting; never fetches `BLOCKED_HOSTS`). Do not add scrapers that work
   around a portal's blocking.
-- Scan + merge: `lib/server/ingest.ts`. Every write goes through `updateDb` / `updateProfile` (cross-process lock).
+- Scan + merge: `lib/server/ingest.ts`. Every source + phrase has its own cursor (`db.scanCursors`), moved only by a
+  search that succeeded. Filtered-out offers go to `skipped.json` (`/skipped`, `list_skipped`) and are tried again on the
+  next scan. Target companies (`profile.targetCompanies`): Greenhouse / Lever / Ashby public APIs = source `careers`. Every write goes through `updateDb` / `updateProfile` (cross-process lock).
 - UI: `components/App.tsx` (views, onboarding) with the shared header `Nav.tsx` → `Today.tsx` (start screen: todos with
   actions, best new offers, side stats), `Inbox.tsx` (list + detail, keyboard) and `Pipeline.tsx` (stage list or
   kanban); `JobDetail.tsx` (tabs Dopasowanie / Oferta / Firma / Aplikacja) is shared. Icons: `Icon` in `ui.tsx`, no
@@ -21,6 +23,10 @@ Formerly JobDeck: `JOBDECK_HOME`, `~/.jobdeck` and the old localStorage keys are
 - Application history (`job.events`, `logEvents` in `lib/server/jobOps.ts`): e-mail events move cards; status
   changes made on the board are recorded too. Tailored docs (`job.documents`) are Markdown (`lib/markdown.ts`),
   rendered in `components/Markdown.tsx`, `/print` (A4 → PDF) and `lib/server/docx.ts`.
+- `sendQueue()` in `lib/jobs.ts` = "Wyślij dziś". Moving a card to applied freezes its documents in `job.sent`.
+  Fields the user edits in place (`NextStep`, `Notes`, `ContactBox`) keep only a draft while typing: Claude may change the
+  card meanwhile, and a stale copy must not overwrite it.
+- Windows autostart and the daily scan: `scripts/windows/install.ps1`.
 - Pay ("na rękę"): `lib/pay.ts` – yearly rules in `PL_2026` (update every January, with sources), user's B2B
   settings in `profile.pay`.
 - Market page (`/insights`): numbers from `lib/insights.ts` (pure, tested), charts in `components/Market.tsx`

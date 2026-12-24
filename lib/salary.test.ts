@@ -33,6 +33,15 @@ describe("salary", () => {
     expect(parseSalaryText("bez widełek")).toBeUndefined();
   });
 
+  it("keeps an open-ended range open", () => {
+    expect(parseSalaryText("From 24 600 PLN", "uop")).toEqual({ min: 24600, currency: "PLN", period: "month", contract: "uop", gross: undefined });
+    expect(parseSalaryText("od 20 000 zł")?.max).toBeUndefined();
+    expect(parseSalaryText("do 30 000 zł brutto")).toMatchObject({ max: 30000, gross: true });
+    expect(parseSalaryText("do 30 000 zł brutto")?.min).toBeUndefined();
+    expect(parseSalaryText("od 20 000 do 25 000 zł")).toMatchObject({ min: 20000, max: 25000 });
+    expect(parseSalaryText("25 000 zł")).toMatchObject({ min: 25000, max: 25000 });
+  });
+
   it("picks the best monthly range", () => {
     expect(
       bestMonthly([

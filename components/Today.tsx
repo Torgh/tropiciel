@@ -2,23 +2,25 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { agoTime } from "@/lib/format";
+import { agoTime, localDay } from "@/lib/format";
 import { computeFunnel } from "@/lib/insights";
-import { ACTIVE, compareJobs, type Todo } from "@/lib/jobs";
+import { ACTIVE, compareJobs, sendQueue, targetsToCheck, type QueueItem, type Todo } from "@/lib/jobs";
 import { bestOnHand, formatOnHand, onHandRange, type B2bSettings } from "@/lib/pay";
 import { formatSalary } from "@/lib/salary";
 import { STATUS_LABEL, WORK_MODE_LABEL, type Job, type Status } from "@/lib/types";
 import type { BoardData } from "@/lib/view";
-import type { JobUpdate } from "./api";
+import { api, type JobUpdate } from "./api";
 import { DemoBanner } from "./DemoData";
 import type { AppTab } from "./Nav";
-import { Icon, ScoreRing, type IconName } from "./ui";
+import { CopyPrompt, Icon, ScoreRing, type IconName } from "./ui";
 
 const TODO_LOOK: Record<Todo["kind"], { icon: IconName; tone: string; action: string }> = {
   next_step: { icon: "calendar", tone: "info", action: "Otwórz" },
   interview_prep: { icon: "target", tone: "info", action: "Przygotowanie" },
   follow_up: { icon: "mail", tone: "warn", action: "Szkic follow-upu" },
   expiring: { icon: "clock", tone: "bad", action: "Zobacz" },
+  stuck: { icon: "clock", tone: "warn", action: "Otwórz" },
+  debrief: { icon: "calendar", tone: "warn", action: "Zapisz wynik" },
   research: { icon: "building", tone: "calm", action: "Otwórz" },
   outdated_fit: { icon: "refresh", tone: "calm", action: "Zobacz" },
 };
@@ -31,13 +33,20 @@ interface Task {
   sub?: string;
   action?: string;
   onAct?: () => void;
+  links?: { label: string; url: string }[];
 }
 
+/** The todos listed one by one: research is one line, and a waiting offer already in the queue is not repeated. */
+const shownTodos = (todos: Todo[], queue: QueueItem[]) => todos.filter((t) => t.kind !== "research" && !(t.kind === "stuck" && queue.some((q) => q.jobId === t.jobId)));
+
 /** How many lines the "Do zrobienia" list has: the header badge shows the same number. */
-export function todayCount(data: Pick<BoardData, "todos" | "jobs">): number {
+export function todayCount(data: Pick<BoardData, "todos" | "jobs" | "now" | "profile">): number {
+  const now = Date.parse(data.now);
+  const queue = sendQueue(data.jobs, now);
+  const targets = targetsToCheck(data.profile.targetCompanies, now).length ? 1 : 0;
   const research = data.todos.some((t) => t.kind === "research") ? 1 : 0;
   const fresh = data.jobs.some((j) => j.status === "new") ? 1 : 0;
-  return data.todos.filter((t) => t.kind !== "research").length + research + fresh;
+  return shownTodos(data.todos, queue).length + queue.length + research + fresh + targets;
 }
 
 const PLURAL = (n: number) => (n === 1 ? "rzecz" : "rzeczy");
@@ -69,7 +78,9 @@ export function Today({
 
   // Research is Claude's job: one line for all the companies instead of one per company.
   const research = data.todos.filter((t) => t.kind === "research");
-  const tasks: Task[] = data.todos.filter((t) => t.kind !== "research").map((t) => {
+  const queue = sendQueue(jobs, now);
+  const targets = targetsToCheck(data.profile.targetCompanies, now);
+  const tasks: Task[] = shownTodos(data.todos, queue).map((t) => {
     const look = TODO_LOOK[t.kind];
     const j = byId.get(t.jobId);
     const when = t.date ? ` · ${t.date.slice(8, 10)}.${t.date.slice(5, 7)}` : "";
@@ -93,6 +104,21 @@ export function Today({
       sub: `${research.length > 1 ? `${names.join(", ")} – ` : ""}przy najbliższym „co nowego w Tropicielu?” (opinie, czym się zajmują)`,
     });
   }
+  if (targets.length) {
+    tasks.push({
+      key: "targets",
+      icon: "building",
+      tone: "info",
+      title: targets.length === 1 ? `Sprawdź stronę kariery: ${targets[0].name}` : `Sprawdź strony kariery firm docelowych (${targets.length})`,
+      sub: targets.map((t) => t.name).join(", "),
+      action: "Sprawdzone",
+      onAct: async () => {
+        await api("/api/targets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ names: targets.map((t) => t.name) }) }).catch(() => undefined);
+        onReload();
+      },
+      links: targets.filter((t) => /^https?:\/\//i.test(t.careersUrl ?? "")).map((t) => ({ label: t.name, url: t.careersUrl! })),
+    });
+  }
   if (fresh.length) {
     const good = fresh.filter((j) => (j.fit?.score ?? 0) >= 65).length;
     tasks.push({
@@ -112,7 +138,8 @@ export function Today({
 
   const best = [...fresh].sort(compareJobs).slice(0, 3);
   const date = new Date(now).toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long" });
-  const headline = tasks.length ? `${tasks.length} ${PLURAL(tasks.length)} na dziś` : "Na dziś nic pilnego";
+  const total = tasks.length + queue.length;
+  const headline = total ? `${total} ${PLURAL(total)} na dziś` : "Na dziś nic pilnego";
   const last = data.lastScan;
 
   return (
@@ -133,6 +160,8 @@ export function Today({
 
         <div className="today-grid">
           <div className="today-main">
+            {queue.length > 0 && <SendQueue queue={queue} jobs={byId} onOpen={onOpen} onUpdate={onUpdate} />}
+
             {tasks.length > 0 && (
               <section className="panel tasks" aria-labelledby="tasks-h">
                 <h2 id="tasks-h" className="eyebrow">
@@ -145,7 +174,17 @@ export function Today({
                     </span>
                     <div className="task-text">
                       <div className="task-title">{t.title}</div>
-                      {t.sub && <div className="task-sub">{t.sub}</div>}
+                      {t.links?.length ? (
+                        <div className="task-sub task-links">
+                          {t.links.map((l) => (
+                            <a key={l.url} href={l.url} target="_blank" rel="noreferrer">
+                              {l.label}
+                            </a>
+                          ))}
+                        </div>
+                      ) : (
+                        t.sub && <div className="task-sub">{t.sub}</div>
+                      )}
                     </div>
                     {t.action && (
                       <button className="btn" onClick={t.onAct}>
@@ -182,6 +221,50 @@ export function Today({
         </div>
       </div>
     </div>
+  );
+}
+
+/** The few applications worth sending now: open the offer, send, tick off. */
+function SendQueue({ queue, jobs, onOpen, onUpdate }: { queue: QueueItem[]; jobs: Map<string, Job>; onOpen: (id: string) => void; onUpdate: (ids: string[], patch: JobUpdate, undoLabel?: string) => void }) {
+  const waiting = queue.filter((q) => !q.ready);
+  return (
+    <section className="panel tasks" aria-labelledby="queue-h">
+      <div className="section-head">
+        <h2 id="queue-h" className="eyebrow">
+          Wyślij dziś
+        </h2>
+        {waiting.length > 0 && (
+          <CopyPrompt
+            label={waiting.length === 1 ? "Kopiuj prośbę o pakiet" : `Kopiuj prośbę o pakiety (${waiting.length})`}
+            text={`przygotuj pakiety aplikacyjne w Tropicielu do ofert: ${waiting.map((q) => q.jobId).join(", ")}`}
+          />
+        )}
+      </div>
+      {queue.map((q) => {
+        const j = jobs.get(q.jobId)!;
+        return (
+          <div key={q.jobId} className="task">
+            <span className={`task-icon ${q.ready ? "good" : "calm"}`}>
+              <Icon name="send" size={20} />
+            </span>
+            <div className="task-text">
+              <div className="task-title">
+                <button className="offer-title" onClick={() => onOpen(j.id)}>
+                  {j.title}
+                </button>
+              </div>
+              <div className="task-sub">{[j.company, ...q.why, !q.ready && "brak dopasowanego CV"].filter(Boolean).join(" · ")}</div>
+            </div>
+            <a className="btn" href={j.url} target="_blank" rel="noreferrer">
+              Ogłoszenie
+            </a>
+            <button className="btn yes" onClick={() => onUpdate([j.id], { status: "applied", appliedAt: localDay() }, "Zapisano jako wysłane")}>
+              Wysłane
+            </button>
+          </div>
+        );
+      })}
+    </section>
   );
 }
 

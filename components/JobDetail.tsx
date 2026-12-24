@@ -2,21 +2,28 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { followUpState } from "@/lib/followup";
-import { ago } from "@/lib/format";
+import { ago, localDay } from "@/lib/format";
 import { ACTIVE, companyResearch, matchedSkills, staleness, type SkillSource } from "@/lib/jobs";
 import { formatOnHand, onHandRange, type B2bSettings } from "@/lib/pay";
 import { formatSalary } from "@/lib/salary";
 import {
+  CHANNEL_LABEL,
+  CHANNELS,
   CLOSED_LABEL,
   CLOSED_REASONS,
+  DISMISS_LABEL,
+  DISMISS_REASONS,
   SENIORITY_LABEL,
   SOURCE_LABEL,
   STATUS_LABEL,
   STATUSES,
   VERDICT_LABEL,
   WORK_MODE_LABEL,
+  type Channel,
   type ClosedReason,
   type CompanyInfo,
+  type Contact,
+  type DismissReason,
   type Job,
   type Status,
 } from "@/lib/types";
@@ -132,6 +139,21 @@ export function JobDetail({ job, mode, skills, cvHash, companies, pay, onUpdate,
                 ))}
               </select>
             )}
+            {job.status === "closed" && (job.closedReason ?? "not_for_me") === "not_for_me" && (
+              <select value={job.dismissReason ?? ""} onChange={(e) => onUpdate({ dismissReason: (e.target.value || null) as DismissReason | null })} aria-label="Dlaczego nie dla mnie">
+                <option value="">Dlaczego?</option>
+                {DISMISS_REASONS.map((r) => (
+                  <option key={r} value={r}>
+                    {DISMISS_LABEL[r]}
+                  </option>
+                ))}
+              </select>
+            )}
+            {(job.status === "interesting" || job.status === "applying") && (
+              <button className="btn yes" onClick={() => onUpdate({ status: "applied", appliedAt: localDay() }, "Zapisano jako wysłane")}>
+                Wysłane
+              </button>
+            )}
           </>
         )}
         <button className={`btn${job.starred ? " starred" : ""}`} onClick={() => onUpdate({ starred: !job.starred })} title="Wyróżnij">
@@ -158,7 +180,12 @@ export function JobDetail({ job, mode, skills, cvHash, companies, pay, onUpdate,
         <div className="next-banner">
           <Icon name="calendar" size={18} />
           <b>Następny krok: {job.nextStep.text}</b>
-          {job.nextStep.date && <span>{job.nextStep.date.slice(8, 10)}.{job.nextStep.date.slice(5, 7)}.{job.nextStep.date.slice(0, 4)}</span>}
+          {job.nextStep.date && <span>{job.nextStep.date.slice(8, 10)}.{job.nextStep.date.slice(5, 7)}.{job.nextStep.date.slice(0, 4)}{job.nextStep.time && ` ${job.nextStep.time}`}</span>}
+          {job.nextStep.date && (
+            <a className="btn small" href={`/api/ics?id=${job.id}`}>
+              Do kalendarza
+            </a>
+          )}
         </div>
       )}
 
@@ -250,12 +277,14 @@ export function JobDetail({ job, mode, skills, cvHash, companies, pay, onUpdate,
 
       {tab === "app" && (
         <div className="tab-body">
-          {mode === "pipeline" && job.status === "applied" && (
+          {mode === "pipeline" && (job.status === "applied" || job.status === "interview") && (
             <FollowUp key={`${job.id}-fu`} job={job} cvText={skills?.cv?.text} matched={job.skills.filter((s) => hits.has(s))} onChanged={onReload} />
           )}
           {mode === "pipeline" && (job.status === "interview" || job.status === "offer") && <NegotiationBox key={`${job.id}-nego`} job={job} pay={pay} onUpdate={onUpdate} />}
           {(mode === "pipeline" || job.documents) && <Documents key={`${job.id}-docs`} job={job} onChanged={onReload} />}
           {mode === "pipeline" && <NextStep key={job.id} job={job} onUpdate={onUpdate} />}
+          {mode === "pipeline" && <Channels job={job} onUpdate={onUpdate} />}
+          {mode === "pipeline" && <ContactBox job={job} onUpdate={onUpdate} />}
           {mode === "pipeline" && <Timeline key={`${job.id}-tl`} job={job} onChanged={onReload} />}
           <Notes key={`${job.id}-notes`} job={job} onUpdate={onUpdate} />
         </div>
@@ -348,30 +377,97 @@ function CompanyBox({ company, job }: { company?: CompanyInfo; job: Job }) {
   );
 }
 
-function NextStep({ job, onUpdate }: { job: Job; onUpdate: Props["onUpdate"] }) {
-  const [text, setText] = useState(job.nextStep?.text ?? "");
-  const [date, setDate] = useState(job.nextStep?.date ?? "");
+function Channels({ job, onUpdate }: { job: Job; onUpdate: Props["onUpdate"] }) {
+  return (
+    <section>
+      <h4>Kanał aplikacji</h4>
+      <select value={job.channel ?? ""} onChange={(e) => onUpdate({ channel: (e.target.value || null) as Channel | null })} aria-label="Kanał aplikacji">
+        <option value="">Nie podano</option>
+        {CHANNELS.map((c) => (
+          <option key={c} value={c}>
+            {CHANNEL_LABEL[c]}
+          </option>
+        ))}
+      </select>
+      <p className="muted small">Rynek pokaże, który kanał daje Ci najwięcej odpowiedzi.</p>
+    </section>
+  );
+}
+
+const CONTACT_FIELDS: { key: keyof Contact; label: string; type: string }[] = [
+  { key: "name", label: "Imię i nazwisko", type: "text" },
+  { key: "role", label: "Rola", type: "text" },
+  { key: "email", label: "E-mail", type: "email" },
+  { key: "phone", label: "Telefon", type: "tel" },
+  { key: "linkedin", label: "Profil LinkedIn", type: "url" },
+];
+
+function ContactBox({ job, onUpdate }: { job: Job; onUpdate: Props["onUpdate"] }) {
+  const [draft, setDraft] = useState<Contact>();
+  const c = draft ?? job.contact ?? {};
   const save = () => {
-    if (text === (job.nextStep?.text ?? "") && date === (job.nextStep?.date ?? "")) return;
-    onUpdate({ nextStep: text.trim() ? { text: text.trim(), date: date || undefined } : null });
+    if (!draft) return;
+    setDraft(undefined);
+    onUpdate({ contact: Object.fromEntries(CONTACT_FIELDS.map(({ key }) => [key, draft[key] ?? ""])) as Contact });
+  };
+  return (
+    <section>
+      <h4>Kontakt</h4>
+      <div className="contact">
+        {CONTACT_FIELDS.map(({ key, label, type }) => (
+          <input key={key} type={type} placeholder={label} aria-label={label} value={c[key] ?? ""} onChange={(e) => setDraft({ ...c, [key]: e.target.value })} onBlur={save} />
+        ))}
+      </div>
+      {!draft && job.contact && (
+        <div className="actions-row small">
+          {job.contact.email && <a href={`mailto:${encodeURIComponent(job.contact.email)}`}>Napisz</a>}
+          {job.contact.phone && <a href={`tel:${job.contact.phone.replace(/[^+\d]/g, "")}`}>Zadzwoń</a>}
+          {/^https:\/\//i.test(job.contact.linkedin ?? "") && (
+            <a href={job.contact.linkedin} target="_blank" rel="noreferrer">
+              LinkedIn
+            </a>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function NextStep({ job, onUpdate }: { job: Job; onUpdate: Props["onUpdate"] }) {
+  // Only what the user is typing lives here; otherwise the fields show the card, which Claude may change meanwhile.
+  const [draft, setDraft] = useState<{ text: string; date: string; time: string }>();
+  const { text, date, time } = draft ?? { text: job.nextStep?.text ?? "", date: job.nextStep?.date ?? "", time: job.nextStep?.time ?? "" };
+  const edit = (change: Partial<{ text: string; date: string; time: string }>) => setDraft({ text, date, time, ...change });
+  const save = () => {
+    if (!draft) return;
+    // A date alone is kept until its text is there.
+    if (!text.trim() && !job.nextStep && (date || time)) return;
+    setDraft(undefined);
+    onUpdate({ nextStep: text.trim() ? { text: text.trim(), date: date || undefined, time: (date && time) || undefined } : null });
   };
   return (
     <section>
       <h4>Następny krok</h4>
       <div className="nextstep">
-        <input type="text" placeholder="np. Rozmowa techniczna, follow-up…" value={text} onChange={(e) => setText(e.target.value)} onBlur={save} />
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} onBlur={save} />
+        <input type="text" placeholder="np. Rozmowa techniczna, follow-up…" value={text} onChange={(e) => edit({ text: e.target.value })} onBlur={save} />
+        <input type="date" aria-label="Data" value={date} onChange={(e) => edit({ date: e.target.value })} onBlur={save} />
+        <input type="time" aria-label="Godzina" value={time} disabled={!date} onChange={(e) => edit({ time: e.target.value })} onBlur={save} />
       </div>
     </section>
   );
 }
 
 function Notes({ job, onUpdate }: { job: Job; onUpdate: Props["onUpdate"] }) {
-  const [notes, setNotes] = useState(job.notes ?? "");
+  const [draft, setDraft] = useState<string>();
+  const save = () => {
+    if (draft === undefined) return;
+    setDraft(undefined);
+    if (draft !== (job.notes ?? "")) onUpdate({ notes: draft });
+  };
   return (
     <section>
       <h4>Notatki</h4>
-      <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== (job.notes ?? "") && onUpdate({ notes })} placeholder="Kontakt z rekruterem, wrażenia, pytania…" />
+      <textarea rows={3} value={draft ?? job.notes ?? ""} onChange={(e) => setDraft(e.target.value)} onBlur={save} placeholder="Kontakt z rekruterem, wrażenia, pytania…" />
     </section>
   );
 }

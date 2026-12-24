@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Funnel, Insights, SalaryBand } from "@/lib/insights";
 import { ago } from "@/lib/format";
-import { SENIORITY_LABEL, SOURCE_LABEL, type LearningPlan, type Seniority } from "@/lib/types";
+import { CHANNEL_LABEL, DISMISS_LABEL, SENIORITY_LABEL, SOURCE_LABEL, type LearningPlan, type Seniority } from "@/lib/types";
 import { api } from "./api";
 import { TopNav } from "./Nav";
 
@@ -91,6 +91,7 @@ export function Market() {
                       <th>Ocena 65+</th>
                       <th>Wybrane</th>
                       <th>Wysłane</th>
+                      <th>Odpowiedzi</th>
                       <th>Rozmowy</th>
                     </tr>
                   </thead>
@@ -104,6 +105,7 @@ export function Market() {
                         <td>{s.good}</td>
                         <td>{s.picked}</td>
                         <td>{s.applied}</td>
+                        <td>{s.answered}</td>
                         <td>{s.interviews}</td>
                       </tr>
                     ))}
@@ -111,9 +113,48 @@ export function Market() {
                 </table>
               </div>
             </section>
+
+            {data.funnel.channels.length > 0 && (
+              <section className="panel">
+                <h2>Kanały aplikacji</h2>
+                <p className="hint">Którą drogą dostajesz odpowiedzi. Przy kilku aplikacjach to jeszcze przypadek, nie reguła.</p>
+                <div className="table-wrap">
+                  <table className="viz-table">
+                    <thead>
+                      <tr>
+                        <th>Kanał</th>
+                        <th>Wysłane</th>
+                        <th>Odpowiedzi</th>
+                        <th>Odsetek</th>
+                        <th>Rozmowy</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.funnel.channels.map((c) => (
+                        <tr key={c.channel}>
+                          <td>{c.channel === "unknown" ? "Nie podano" : CHANNEL_LABEL[c.channel]}</td>
+                          <td>{c.applied}</td>
+                          <td>{c.answered}</td>
+                          <td>{pct(c.answered / c.applied)}</td>
+                          <td>{c.interviews}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
+
+            {ins.dismissed.length > 0 && (
+              <section className="panel">
+                <h2>Dlaczego odrzucasz oferty</h2>
+                <p>{ins.dismissed.map((d) => `${DISMISS_LABEL[d.reason]}: ${d.count}`).join(" · ")}</p>
+                <p className="hint">Jeśli jeden powód dominuje, zaostrz odpowiedni filtr w Ustawieniach.</p>
+              </section>
+            )}
             <p className="muted small">
               Widełki: środek przedziału z każdej oferty, w PLN miesięcznie (stawki godzinowe × 168, waluty po kursie NBP). Pasek to środkowa połowa ofert (25.–75. percentyl), kropka – mediana.
-              Poziomy z co najmniej 3 ofertami. Szczegółową interpretację da Claude: <i>„co mówi rynek w Tropicielu?”</i>
+              Oferty z samą dolną albo górną granicą nie wchodzą do mediany. Poziomy z co najmniej 3 ofertami. Szczegółową interpretację da Claude: <i>„co mówi rynek w Tropicielu?”</i>
             </p>
           </>
         )}
