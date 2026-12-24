@@ -28,15 +28,17 @@ i kalkulator „na rękę” działają tak samo dla każdego zawodu.
 
 ## Widoki
 
-- **Dziś** (start) – kolejka **Wyślij dziś** (do 5 aplikacji: wygasające, przygotowane i najlepiej ocenione), co jest do zrobienia, z przyciskiem przy każdej rzeczy (rozmowa → przygotowanie, cisza →
-  szkic follow-upu, wygasająca oferta), 3 najlepsze nowe oferty do decyzji jednym kliknięciem, stan pipeline'u,
-  bieżący tydzień i następny punkt planu nauki.
+- **Dziś** (start) – kolejka **Wyślij dziś** (do 5 aplikacji: wygasające, przygotowane i najlepiej ocenione), rzeczy
+  do zrobienia z przyciskiem przy każdej (rozmowa → przygotowanie, cisza → szkic follow-upu, wygasająca oferta),
+  3 najlepsze nowe oferty do decyzji jednym kliknięciem, stan pipeline'u, cel tygodnia i następny punkt planu nauki.
+  Tu widać też problemy ostatniego skanu.
 - **Skrzynka** – nowe oferty jako lista (najlepiej ocenione na górze) z otwartą ofertą obok. Szybkie decyzje
   myszką albo klawiaturą: `J`/`K` następna/poprzednia, `S` ciekawe, `X` nie dla mnie, `F` gwiazdka, `O` otwórz na
   portalu, `Z` cofnij, `/` szukaj.
 - **Pipeline** – to, co w toku, jako lista pogrupowana po etapach (każda aplikacja w jednym wierszu z następnym
-  krokiem i ostrzeżeniami) albo kanban: Ciekawe → Aplikuję → Wysłane → Rozmowy → Oferta (+ Zamknięte).
-- **Rynek** – widełki, technologie, braki, źródła, kanały aplikacji, powody odrzucenia i Twój lejek (niżej).
+  krokiem i ostrzeżeniami) albo kanban: Ciekawe → Aplikuję → Wysłane → Rozmowy → Oferta (+ Zamknięte). Po oznaczeniu
+  **Wysłane** tablica pyta, którędy poszła aplikacja.
+- **Rynek** – widełki, technologie, braki, źródła, kanały aplikacji, wersje CV, powody odrzucenia i Twój lejek (niżej).
 - **Kalkulator** – B2B ↔ UoP „na rękę” (niżej).
 
 | Skrzynka | Pipeline (kanban) |
@@ -44,10 +46,12 @@ i kalkulator „na rękę” działają tak samo dla każdego zawodu.
 | ![Skrzynka: lista nowych ofert z oceną i otwarta oferta obok](docs/zrzuty/skrzynka.png) | ![Pipeline jako kanban: Ciekawe, Aplikuję, Wysłane, Rozmowy, Oferta](docs/zrzuty/kanban.png) |
 
 Panel oferty ma zakładki: **Dopasowanie**, **Oferta** (opis), **Firma** (research) i **Aplikacja** (follow-up,
-negocjacje, dokumenty, następny krok, historia, notatki). Link `http://127.0.0.1:3100/?job=<id>` otwiera
+negocjacje, dokumenty, następny krok, kanał i kontakt, historia, notatki). Link `http://127.0.0.1:3100/?job=<id>` otwiera
 konkretną ofertę (Claude podaje takie linki).
 
-![Panel oferty, zakładka Aplikacja: następny krok i negocjacje z kwotą do zaproponowania](docs/zrzuty/oferta.png)
+| Negocjacje | Pakiet aplikacyjny |
+|---|---|
+| ![Panel oferty, zakładka Aplikacja: następny krok, follow-up i negocjacje z kwotą do zaproponowania](docs/zrzuty/oferta.png) | ![Panel oferty, zakładka Aplikacja: dokumenty z otwartą wiadomością do rekrutera, kanał i kontakt](docs/zrzuty/pakiet.png) |
 
 ## Instalacja
 
@@ -84,11 +88,14 @@ Ekran **Dziś** prowadzi przez nie listą „Zacznij tutaj”:
 
 Chcesz zobaczyć tablicę w akcji, zanim zbierzesz prawdziwe oferty? **Ustawienia → Dane testowe → Wczytaj**
 (albo `bun run demo`). Dochodzi 9 ofert fikcyjnych firm z dopiskiem „(test)” na każdym etapie – z ocenami,
-follow-upem, rozmową, negocjacjami i planem nauki. Usuwasz je tym samym panelem, banerem na ekranie Dziś albo
+pakietem aplikacyjnym, follow-upem, rozmową, negocjacjami i planem nauki. Usuwasz je tym samym panelem, banerem na ekranie Dziś albo
 `bun run demo:clear`; prawdziwe oferty, profil i CV zostają. Claude widzi je w MCP jako `[TEST]` i pomija.
-Zrzuty ekranu w tym README pokazują właśnie te dane (fikcyjne firmy).
+Zrzuty ekranu w tym README pokazują właśnie te dane (fikcyjne firmy, bez dopisku „(test)”).
 
-## Jak używać (co 2 dni)
+## Jak używać
+
+Na Windows skan, a po włączeniu także ocena i pakiety, mogą dziać się same każdego ranka
+([niżej](#automatycznie-windows)). Bez tego wystarczy co 2 dni:
 
 1. Uruchom tablicę: `bun run dev` i otwórz http://127.0.0.1:3100.
 2. W Claude Code napisz: **„co nowego w Tropicielu?”**. Claude:
@@ -167,8 +174,9 @@ jako nieaktualne.
   oceny z linkami, plusy, minusy i rzeczy do dopytania – jest w zakładce **Firma** każdej oferty tej firmy.
   Research starszy niż 60 dni jest proponowany ponownie.
 - **Pakiet aplikacyjny** – „przygotuj pakiet do oferty <id>” (albo do kilku naraz): CV, list, odpowiedzi do
-  formularza i krótka wiadomość do rekrutera w jednym kroku, z listą braków i pól do uzupełnienia. Po oznaczeniu **Wysłane** Tropiciel zachowuje wersję,
-  która poszła do firmy, nawet gdy później zmienisz dokument.
+  formularza i krótka wiadomość do rekrutera w jednym kroku, z listą braków i pól do uzupełnienia. Aplikację wysyłasz
+  sam(a). Po oznaczeniu **Wysłane** Tropiciel zachowuje wersję, która poszła do firmy, nawet gdy później zmienisz
+  dokument.
 - **Czy oferta żyje** – Tropiciel pyta Just Join IT, No Fluff Jobs i Bulldogjob (rano albo `check_offers`): zdjęte nowe
   oferty zamyka, wybrane oznacza jako wygasłe.
 - **Cel tygodnia i wersje CV** – ekran Dziś liczy wysłane aplikacje wobec celu (domyślnie 5), a Rynek porównuje odpowiedzi
@@ -213,7 +221,8 @@ Zakładka **Rynek**: co mówią zebrane oferty (30 / 90 dni / wszystko) –
   3–5 najczęstszych braków, do każdego mały projekt do CV i materiały, z odhaczaniem,
 - **Twój lejek**: wybrane → wysłane → odpowiedź → rozmowa → oferta, odsetek odpowiedzi i rozmów, typowy czas do
   odpowiedzi, aplikacje bez odpowiedzi od 14+ dni i wysłane aplikacje tydzień po tygodniu,
-- źródła: ile ofert, jak pasują, ile kończy się aplikacją i rozmową.
+- źródła: ile ofert, jak pasują, ile kończy się aplikacją i rozmową,
+- odpowiedzi według kanału aplikacji i według wersji wysłanego CV.
 
 Claude ma narzędzie `get_market_insights`: „co mówi rynek w Tropicielu?”. To tylko oferty zebrane przez Tropiciela
 (Twoje frazy i filtry), nie cały rynek.
@@ -226,15 +235,19 @@ z radą, żeby przed aplikacją zapytać, czy rekrutacja trwa.
 
 ## Narzędzia MCP
 
-`get_overview`, `scan_portals`, `add_jobs`, `add_job_links`, `list_jobs`, `get_job`, `rate_jobs`, `save_company_research`, `refilter_inbox`,
-`check_offers`, `list_skipped`, `save_target_companies`, `log_events`, `save_application_package`, `save_document`, `get_document`, `compare_pay`, `get_market_insights`, `save_learning_plan`,
-`update_job`, `get_profile`, `update_profile`, `import_cv`.
+- **Oferty**: `get_overview`, `scan_portals`, `add_jobs`, `add_job_links`, `read_email`, `list_jobs`, `get_job`,
+  `update_job`, `check_offers`, `list_skipped`, `refilter_inbox`
+- **Ocena i firmy**: `rate_jobs`, `save_company_research`, `save_target_companies`
+- **Aplikacja**: `save_application_package`, `save_document`, `get_document`, `log_events`
+- **Rynek i pieniądze**: `get_market_insights`, `save_learning_plan`, `compare_pay`
+- **Profil**: `get_profile`, `update_profile`, `import_cv`
 
 ## Rozwój
 
 ```bash
 bun run check        # typecheck + lint + testy + build – przed każdym commitem
 bun run scan         # skan portali bez Claude'a
+bun run refilter     # nowe oferty, które nie pasują już do ustawień
 bun run demo         # dane testowe na tablicę (bun run demo:clear – usunięcie)
 ```
 

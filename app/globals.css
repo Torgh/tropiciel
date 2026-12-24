@@ -2397,3 +2397,15 @@ a.rating:hover {
   font-size: 12px;
   letter-spacing: 0.07em;
 }
+
+/* Five kinds of documents do not fit in one row of the panel. */
+.docs-head {
+  flex-wrap: wrap;
+}
+.docs-head .seg {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.docs-head .seg button {
+  white-space: nowrap;
+}
