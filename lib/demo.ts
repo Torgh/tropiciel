@@ -1,5 +1,5 @@
 import { companyKey } from "./jobs";
-import type { CompanyInfo, Db, Fit, Job, LearningPlan, Salary } from "./types";
+import type { AppDoc, CompanyInfo, Db, Fit, Job, LearningPlan, Salary } from "./types";
 
 /**
  * Test data for trying the board out: fictional companies, every record marked `demo: true`, so it can be
@@ -20,6 +20,13 @@ function build(now: number): { jobs: Job[]; companies: Record<string, CompanyInf
     gaps,
     ratedAt: iso(1),
     verdict: score >= 80 ? "strong" : score >= 65 ? "good" : score >= 45 ? "partial" : "weak",
+  });
+
+  const doc = (markdown: string, variant?: string): AppDoc => ({ markdown, updatedAt: iso(1), language: "pl", ...(variant ? { variant } : {}) });
+  /** What went out with an application: only the version of the CV matters here. */
+  const sentCv = (daysAgo: number, variant: string): NonNullable<Job["sent"]> => ({
+    at: iso(daysAgo),
+    documents: { cv: doc("# Imię Nazwisko\n\nCV testowe wysłane do firmy.", variant) },
   });
 
   let n = 0;
@@ -71,23 +78,32 @@ function build(now: number): { jobs: Job[]; companies: Record<string, CompanyInf
       title: "Senior Backend Developer", company: "Wingtip (test)", workMode: "hybrid", location: "Wrocław", seniority: "senior", status: "applying", statusChangedAt: iso(1),
       salaries: [uop(24000, 28000)], skills: ["Java", "Spring"],
       fit: fit(67, "Dobry stack, ale firma szuka lidera zespołu.", ["Java", "Spring"], ["Zarządzanie zespołem"]),
-      documents: { cv: { markdown: "# Imię Nazwisko\n\nCV testowe – tu będzie CV dopasowane do oferty.\n\n## Doświadczenie\n- Przykładowy punkt", updatedAt: iso(1), language: "pl" } },
+      contact: { name: "Anna Przykładowa", role: "Rekruterka", email: "rekrutacja@wingtip.example" },
+      documents: {
+        cv: doc("# Imię Nazwisko\n\nCV testowe – tu będzie CV dopasowane do oferty.\n\n## Doświadczenie\n- Przykładowy punkt", "nacisk na technologię"),
+        letter: doc("Dzień dobry,\n\nto przykładowy list motywacyjny. Claude pisze go na podstawie CV i opisu oferty.\n\nImię Nazwisko"),
+        answers: doc("## Dlaczego ta firma?\nPrzykładowa odpowiedź do formularza.\n\n## Oczekiwania finansowe\n[do uzupełnienia]\n\n## Dostępność\n[do uzupełnienia]"),
+        message: doc("Dzień dobry, Pani Anno,\n\nwłaśnie wysyłam aplikację na stanowisko Senior Backend Developer. Od 6 lat rozwijam usługi w Javie i Springu, ostatnio system płatności oparty na Kafce.\n\nCzy zespół buduje nową usługę, czy przejmuje istniejącą?\n\nImię Nazwisko"),
+      },
     }),
     job({
       title: "Java Developer", company: "Adatum (test)", workMode: "remote", seniority: "mid", status: "applied", statusChangedAt: iso(9), appliedAt: day(9),
       salaries: [b2b(18000, 21000)], skills: ["Java", "Spring Boot", "SQL"],
       fit: fit(69, "Solidne dopasowanie, bez wyróżników.", ["Java", "SQL"], ["Testy kontraktowe"]),
+      channel: "portal", sent: sentCv(9, "nacisk na technologię"),
       events: [{ at: iso(9), kind: "sent", text: "Ciekawe → Wysłane", by: "app" }],
     }),
     job({
       title: "Software Engineer", company: "Proseware (test)", workMode: "hybrid", location: "Wrocław", status: "applied", statusChangedAt: iso(2), appliedAt: day(2),
       salaries: [uop(17000, 20000)], skills: ["Java", "Angular"],
       fit: fit(64, "Częściowe dopasowanie – dużo frontendu.", ["Java"], ["Angular"]),
+      channel: "company_site", sent: sentCv(2, "nacisk na technologię"),
       events: [{ at: iso(2), kind: "sent", text: "Ciekawe → Wysłane", by: "app" }],
     }),
     job({
       title: "Senior Java Engineer", company: "Woodgrove (test)", workMode: "remote", seniority: "senior", status: "interview", statusChangedAt: iso(3), appliedAt: day(8),
       salaries: [b2b(25000, 29000)], skills: ["Java", "Kafka", "AWS"], nextStep: { text: "Rozmowa techniczna", date: day(-1) },
+      channel: "referral", sent: sentCv(8, "nacisk na architekturę"),
       fit: fit(82, "Bardzo dobre dopasowanie, Kafka i mikroserwisy.", ["Kafka", "Mikroserwisy"], ["AWS – nie widać w CV"]),
       events: [
         { at: iso(8), kind: "sent", text: "Wysłano aplikację", by: "app" },
