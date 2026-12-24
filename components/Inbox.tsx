@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ago } from "@/lib/format";
 import { compareJobs, staleness, type SkillSource } from "@/lib/jobs";
@@ -142,7 +143,7 @@ export function Inbox({ jobs, skills, cvHash, companies, pay, onUpdate, onReload
             </select>
           </div>
           <div className="muted small">
-            {list.length === newCount ? `${newCount} nowych ofert` : `${list.length} z ${newCount} nowych ofert`}
+            {list.length === newCount ? `${newCount} nowych ofert` : `${list.length} z ${newCount} nowych ofert`} · <Link href="/skipped">odfiltrowane przez skan</Link>
           </div>
         </div>
         <div className="rows" ref={listRef}>

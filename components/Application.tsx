@@ -6,6 +6,7 @@ import { markdownToText } from "@/lib/markdown";
 import { DOC_KINDS, DOC_LABEL, EVENT_ICON, EVENT_LABEL, type DocKind, type EventKind, type Job } from "@/lib/types";
 import { api } from "./api";
 import { Markdown } from "./Markdown";
+import { CopyPrompt } from "./ui";
 
 const MANUAL_KINDS: Exclude<EventKind, "status">[] = ["note", "follow_up", "reply", "interview_invite", "task", "rejection", "offer"];
 
@@ -15,6 +16,7 @@ export function Timeline({ job, onChanged }: { job: Job; onChanged: () => void }
   const [kind, setKind] = useState<Exclude<EventKind, "status">>("note");
   const [text, setText] = useState("");
   const [date, setDate] = useState("");
+  const [time, setTime] = useState("");
   const [error, setError] = useState<string>();
   const events = [...(job.events ?? [])].reverse();
 
@@ -24,10 +26,11 @@ export function Timeline({ job, onChanged }: { job: Job; onChanged: () => void }
       await api("/api/jobs/events", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ job_id: job.id, kind, text, date: date || undefined }),
+        body: JSON.stringify({ job_id: job.id, kind, text, date: date || undefined, time: time || undefined }),
       });
       setText("");
       setDate("");
+      setTime("");
       setAdding(false);
       onChanged();
     } catch (e) {
@@ -56,6 +59,7 @@ export function Timeline({ job, onChanged }: { job: Job; onChanged: () => void }
           {(kind === "interview_invite" || kind === "task" || kind === "offer") && (
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} title={kind === "task" ? "Termin" : "Data"} />
           )}
+          {kind === "interview_invite" && date && <input type="time" value={time} onChange={(e) => setTime(e.target.value)} title="Godzina" />}
           <button className="btn primary small" onClick={add}>
             Zapisz
           </button>
@@ -103,7 +107,13 @@ export function Documents({ job, onChanged }: { job: Job; onChanged: () => void 
   const [editing, setEditing] = useState<string>();
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string>();
-  const doc = job.documents?.[tab];
+  const [showSent, setShowSent] = useState(false);
+  const sentDoc = job.sent?.documents[tab];
+  // The sent version is offered only when the document has changed since.
+  const differs = !!sentDoc && sentDoc.markdown !== job.documents?.[tab]?.markdown;
+  const viewSent = showSent && differs;
+  const doc = viewSent ? sentDoc : job.documents?.[tab];
+  const query = `id=${job.id}&doc=${tab}${viewSent ? "&sent=1" : ""}`;
   const preparing = job.status === "interesting" || job.status === "applying";
 
   if (!available.length) {
@@ -113,7 +123,8 @@ export function Documents({ job, onChanged }: { job: Job; onChanged: () => void 
         <p className="muted small">
           {preparing ? (
             <>
-              Napisz w Claude: <i>„przygotuj CV i list do oferty {job.id}”</i> – dostaniesz wersję dopasowaną do tej oferty (PDF i DOCX).
+              Claude przygotuje w jednym kroku CV, list i odpowiedzi do formularza dopasowane do tej oferty (PDF i DOCX), a także powie, czego w CV brakuje.{" "}
+              <CopyPrompt text={`przygotuj pakiet aplikacyjny do oferty ${job.id} w Tropicielu`} />
             </>
           ) : interview ? (
             <PrepHint id={job.id} />
@@ -158,23 +169,30 @@ export function Documents({ job, onChanged }: { job: Job; onChanged: () => void 
       {doc ? (
         <>
           <div className="actions-row">
-            <a className="btn small" href={`/print?id=${job.id}&doc=${tab}`} target="_blank" rel="noreferrer">
+            <a className="btn small" href={`/print?${query}`} target="_blank" rel="noreferrer">
               PDF
             </a>
-            <a className="btn small" href={`/api/docs?id=${job.id}&doc=${tab}&format=docx`}>
+            <a className="btn small" href={`/api/docs?${query}&format=docx`}>
               DOCX
             </a>
             <button className="btn small" onClick={copy}>
               {copied ? "Skopiowano ✓" : "Kopiuj tekst"}
             </button>
-            <button className="btn small" onClick={() => setEditing(editing === undefined ? doc.markdown : undefined)}>
-              {editing === undefined ? "Edytuj" : "Anuluj"}
-            </button>
+            {!viewSent && (
+              <button className="btn small" onClick={() => setEditing(editing === undefined ? doc.markdown : undefined)}>
+                {editing === undefined ? "Edytuj" : "Anuluj"}
+              </button>
+            )}
+            {differs && (
+              <button className="btn small" aria-pressed={showSent} onClick={() => (setShowSent((v) => !v), setEditing(undefined))}>
+                {showSent ? "Pokaż bieżącą" : "Pokaż wysłaną"}
+              </button>
+            )}
             <span className="muted small" style={{ marginLeft: "auto" }}>
-              zmieniony {ago(doc.updatedAt)}
+              {viewSent ? `wysłane ${ago(job.sent!.at)}` : `zmieniony ${ago(doc.updatedAt)}`}
             </span>
           </div>
-          {editing !== undefined ? (
+          {editing !== undefined && !viewSent ? (
             <div className="doc-edit">
               <textarea rows={18} value={editing} onChange={(e) => setEditing(e.target.value)} spellCheck />
               <div className="actions-row">

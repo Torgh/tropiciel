@@ -12,20 +12,24 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { followUpState } from "../lib/followup";
 import { computeFunnel, computeInsights, negotiation, POSITION_LABEL } from "../lib/insights";
-import { citiesFor, compareJobs, companyResearch, seniorityFrom, staleness, todos } from "../lib/jobs";
+import { careersApi, citiesFor, compareJobs, companyResearch, reasonGroup, seniorityFrom, sendQueue, staleness, targetsToCheck, TITLE_MISMATCH, todos } from "../lib/jobs";
 import { b2bEquivalent, b2bNet, formatOnHand, onHandRange, paySettings, TAX_FORM_LABEL, uopNet, ZUS_LABEL, type B2bSettings } from "../lib/pay";
 import { formatSalary, parseSalaryText } from "../lib/salary";
 import { saveCv } from "../lib/server/cv";
 import { pause } from "../lib/server/http";
 import { blockedLink, parseEmail } from "../lib/server/email";
-import { addJobs, scan } from "../lib/server/ingest";
-import { jobWithDescription, logEvents, patchJobs, rateJobs, refilterInbox, saveCompany, saveDocument, saveLearningPlan } from "../lib/server/jobOps";
+import { addJobs, restoreSkipped, scan } from "../lib/server/ingest";
+import { jobWithDescription, logEvents, patchJobs, rateJobs, refilterInbox, saveCompany, saveDocument, savePackage, saveLearningPlan } from "../lib/server/jobOps";
 import { linkedInJobId, offerFromLink, searchLink } from "../lib/server/sources";
-import { readDb, readProfile, updateProfile } from "../lib/server/store";
+import { readDb, readProfile, readSkipped, updateProfile } from "../lib/server/store";
 import {
+  CHANNEL_LABEL,
+  CHANNELS,
   CLOSED_LABEL,
   CLOSED_REASONS,
   CONTRACT_LABEL,
+  DISMISS_LABEL,
+  DISMISS_REASONS,
   DOC_KINDS,
   DOC_LABEL,
   EVENT_LABEL,
@@ -37,7 +41,10 @@ import {
   STATUSES,
   VERDICT_LABEL,
   WORK_MODE_LABEL,
+  type Channel,
   type CompanyInfo,
+  type Contact,
+  type DismissReason,
   type Job,
   type LearningPlan,
   type Profile,
@@ -47,10 +54,16 @@ const INSTRUCTIONS = `Tropiciel is the user's job-search board (jobs in Poland �
 new → interesting → applying → applied → interview → offer, plus closed (with a reason). The user watches the board live
 (http://127.0.0.1:3100), so make changes with the tools instead of only describing them. Refer to offers by job_id.
 
+Goal: a job as soon as possible, so steer the user towards few, well-matched applications sent early, not towards
+collecting offers. get_overview lists "Wyślij dziś" (at most 5): offer to prepare their packages.
+
 Routine ("co nowego?", run every second day or so):
 1. get_overview – what is new, unrated, and what needs a follow-up.
 2. scan_portals – Just Join IT, No Fluff Jobs and Bulldogjob (plus, if the user turned them on, LinkedIn's public search
-   and the remote boards from abroad Remotive and Himalayas – only offers open to Poland / Europe), since the last scan.
+   and the remote boards from abroad Remotive and Himalayas – only offers open to Poland / Europe), plus the career
+   pages of the target companies kept in Greenhouse, Lever or Ashby. Each portal and phrase continues from its own last
+   success. The result says why offers were filtered out: when one reason hides many roles that fit the CV, say so and
+   suggest changing that filter (list_skipped shows them and can put single ones on the board).
 3. LinkedIn & Pracuj.pl / theprotocol.it / OLX – those portals block automated searches; never try to get around that
    (no other user agent, no headless or remote-controlled browser clicking through their pages, also not in the user's
    logged-in browser: LinkedIn's terms forbid bots and it can restrict the account). Their offers come from the user
@@ -64,6 +77,8 @@ Routine ("co nowego?", run every second day or so):
    or when they asked you to triage.
 5. Research the employers get_overview lists under "Sprawdź firmę" (offers the user marked as interesting or further).
 6. Replies from employers (Gmail, or screenshots of them): see "Mail" below.
+7. Target companies get_overview lists under "Strony kariery do sprawdzenia": open each page with your web tools, add
+   matching offers with add_job_links, then save_target_companies checked. A page you could not read: say so, do not mark it.
 
 Offers from the user (screenshots, links, pasted text) – no mailbox needed:
 - Links (LinkedIn job links, Just Join IT, No Fluff Jobs, company career pages…): add_job_links reads each one itself
@@ -92,12 +107,20 @@ of a saved .eml; then do not pass checked_until, the mailbox was not checked):
 - Classify each relevant message: sent (confirmation that the application arrived), reply (any other answer),
   interview_invite (with the date as date, and "Rozmowa …" as text), task (home assignment, deadline as date),
   rejection, offer. One event per message; text = one Polish sentence with the substance; from and subject so the
-  user can find it. The board then moves the card (invite → Rozmowy, rejection → Zamknięte, offer → Oferta).
+  user can find it; time (HH:MM) only when the message gives the hour. The sender of a personal message becomes the card's
+  contact by itself. The board then moves the card (invite → Rozmowy, rejection → Zamknięte, offer → Oferta).
 - Only messages clearly about one of the user's applications; when unsure which offer it is, ask. Never invent dates.
 - Always pass checked_until (now) when you went through the mailbox, even if nothing was found.
 - Report the findings briefly; suggest replies (e.g. confirming an interview slot) but do not send e-mails yourself.
 
-Tailored CV and cover letter (save_document), when the user applies or asks:
+Application package ("przygotuj pakiet do oferty …", also for several offers at once): one save_application_package per offer
+with the CV, the letter and the answers, written by the rules below. answers = short, ready-to-paste replies to what forms
+usually ask: why this company, why this role, the most relevant achievement, salary expectation (from the profile's minimum and
+the offer's range; when neither is known write "[do uzupełnienia]"), availability / notice period, work mode, links. Never guess
+personal facts (notice period, salary, right to work): put "[do uzupełnienia]" and list these to the user, with the requirements the CV
+does not show. If the offer has no description, ask for it first. The user sends the application and marks it as sent.
+
+Tailored CV and cover letter (save_document for one document), when the user applies or asks:
 - From get_profile (CV text, about) and get_job (description, fit gaps, company research). Write in the offer's
   language (Polish offer → Polish, English → English).
 - CV: the user's real experience only – never invent skills, employers, dates, numbers or certificates. Tailor by
@@ -126,6 +149,13 @@ Follow-ups: get_overview lists applications without an answer (7+ days of silenc
 suggests closing). The board has a ready template; when the user asks you to write one, make it short (max 120 words),
 in the offer's language, gender-neutral in Polish, with one concrete point of fit from the rating – not pushy. Do not
 send it yourself. When you find in Gmail that the user sent a reminder, log it with log_events kind follow_up.
+
+After an interview get_overview asks how it went: record it (log_events note), set the next step, suggest a short thank-you, and
+after 5 quiet days a question about the decision.
+
+Contact and channel (update_job): save the recruiter's name, e-mail, phone or LinkedIn profile when the user or the offer names them, and
+how the application went out (portal, company_site, referral, recruiter). get_market_insights compares the channels; with
+fewer than about 10 applications in a channel call the numbers anecdotal. Before applying, ask whether the user knows someone there.
 
 Negotiation (interview / offer stage), when the user asks about money or gets an offer:
 - get_job shows a "Negocjacje" section: the company's proposal (update_job offered, when the user or an e-mail names an
@@ -165,6 +195,7 @@ Rating fit (rate_jobs):
 - 80+ strong, 65–79 good, 45–64 partial, <45 weak. Do not inflate: a realistic score is more useful.
 - An offer marked "⚠ … oferta-widmo" (listed for months or re-published again and again) may not really be filled:
   say so in the summary and suggest asking the recruiter whether the process is open before investing time.
+- get_market_insights shows why the user turns offers down ("Powody odrzucenia"): weigh those things more strictly.
 - If the CV is missing, ask the user to upload it (Ustawienia on the board, or import_cv with a file path).
 - Many new offers (more than ~25)? Triage first: from list_jobs (title, company, skills, stack match, salary) give the
   obvious mismatches a quick rating without opening them (summary starts with "Wstępnie:"), then open and rate properly
@@ -181,7 +212,7 @@ It covers only the offers Tropiciel collected (their keywords and filters), not 
 
 Answer in the user's language (Polish). The board UI is in Polish.`;
 
-const server = new McpServer({ name: "tropiciel", title: "Tropiciel", version: "0.4.0" }, { instructions: INSTRUCTIONS });
+const server = new McpServer({ name: "tropiciel", title: "Tropiciel", version: "0.5.0" }, { instructions: INSTRUCTIONS });
 
 type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean };
 
@@ -235,7 +266,10 @@ function funnelText(): string {
     `\nLejek użytkownika: ${f.stages.map((s) => `${s.label} ${s.count}`).join(" → ")}`,
     `Odpowiedzi: ${pc(f.responseRate)} · rozmowy: ${pc(f.interviewRate)}${f.medianDaysToAnswer != null ? ` · mediana czasu do odpowiedzi ${f.medianDaysToAnswer} d` : ""} · bez odpowiedzi > 14 dni: ${f.noAnswer}`,
     `Wysłane tygodniowo (8 tyg.): ${f.weekly.map((w) => w.applied).join(", ")}`,
-  ].join("\n");
+    f.channels.length ? `Kanały (wysłane / odpowiedzi / rozmowy): ${f.channels.map((c) => `${c.channel === "unknown" ? "nie podano" : CHANNEL_LABEL[c.channel]} ${c.applied} / ${c.answered} / ${c.interviews}`).join(", ")}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 function learningText(plan?: LearningPlan): string {
@@ -292,13 +326,13 @@ function negotiationText(j: Job): string {
 function followUpText(j: Job): string {
   const f = followUpState(j);
   if (!f) return "";
-  return `Follow-up: ${f.quietDays} d bez odpowiedzi, wysłano przypomnień: ${f.count}${f.due ? " – czas się przypomnieć" : f.giveUp ? " – rozważ zamknięcie" : ""}`;
+  return `Follow-up${f.stage === "interview" ? " po rozmowie" : ""}: ${f.quietDays} d bez odpowiedzi, wysłano przypomnień: ${f.count}${f.due ? " – czas się przypomnieć" : f.giveUp ? " – rozważ zamknięcie" : ""}`;
 }
 
 function jobDetails(j: Job, company?: CompanyInfo): string {
   const lines = [
     `# ${j.title} @ ${j.company}`,
-    `id: ${j.id} · status: ${STATUS_LABEL[j.status]}${j.closedReason ? ` (${CLOSED_LABEL[j.closedReason]})` : ""}${j.starred ? " · ⭐" : ""}`,
+    `id: ${j.id} · status: ${STATUS_LABEL[j.status]}${j.closedReason ? ` (${CLOSED_LABEL[j.closedReason]}${j.dismissReason ? `: ${DISMISS_LABEL[j.dismissReason]}` : ""})` : ""}${j.starred ? " · ⭐" : ""}`,
     `Na tablicy: http://127.0.0.1:3100/?job=${j.id}`,
     `Link: ${j.url}${j.links.length > 1 ? ` (też: ${j.links.slice(1).map((l) => l.url).join(", ")})` : ""}`,
     `Miejsce: ${[j.workMode && WORK_MODE_LABEL[j.workMode], j.location].filter(Boolean).join(", ") || "?"}`,
@@ -314,11 +348,14 @@ function jobDetails(j: Job, company?: CompanyInfo): string {
       ? `Ocena: ${j.fit.score}/100 – ${VERDICT_LABEL[j.fit.verdict]}. ${j.fit.summary}\n  + ${j.fit.strengths.join("; ")}\n  − ${j.fit.gaps.join("; ")}`
       : "Ocena: brak",
     j.notes ? `Notatki: ${j.notes}` : "",
-    j.nextStep ? `Następny krok: ${j.nextStep.text}${j.nextStep.date ? ` (${j.nextStep.date})` : ""}` : "",
-    j.appliedAt ? `Wysłano: ${j.appliedAt}` : "",
+    j.nextStep ? `Następny krok: ${j.nextStep.text}${j.nextStep.date ? ` (${j.nextStep.date}${j.nextStep.time ? ` ${j.nextStep.time}` : ""})` : ""}` : "",
+    j.contact ? `Kontakt: ${[j.contact.name, j.contact.role, j.contact.email, j.contact.phone, j.contact.linkedin].filter(Boolean).join(", ")}` : "",
+    j.appliedAt ? `Wysłano: ${j.appliedAt}${j.channel ? ` (${CHANNEL_LABEL[j.channel]})` : ""}` : "",
+    j.previousId ? `Wcześniejsza aplikacja na tę rolę: ${j.previousId}` : "",
     followUpText(j),
     j.events?.length ? `Historia:\n${j.events.map((e) => `  ${e.at.slice(0, 10)} ${EVENT_LABEL[e.kind]}: ${e.text}${e.subject ? ` [${e.subject}]` : ""}`).join("\n")}` : "",
     `Dokumenty: ${DOC_KINDS.filter((k) => j.documents?.[k]).map((k) => `${DOC_LABEL[k]} (${j.documents![k]!.updatedAt.slice(0, 10)})`).join(", ") || "brak"}`,
+    j.sent ? `Wersja wysłana ${j.sent.at.slice(0, 10)}: ${Object.keys(j.sent.documents).join(", ")} (get_document sent: true)` : "",
     company ? `\n${companyText(company)}` : "Firma: brak researchu (save_company_research).",
     negotiationText(j),
     "",
@@ -336,6 +373,7 @@ function profileText(p: Profile, includeCv: boolean): string {
     `Oczekiwania: ${p.minMonthlyPln ? `min ${p.minMonthlyPln} PLN/mies.` : "nie podano"}`,
     `Wykluczone słowa: ${p.excludeKeywords.join(", ") || "-"} · firmy: ${p.excludeCompanies.join(", ") || "-"}`,
     `Źródła: ${SOURCES.filter((s) => p.sources[s]).map((s) => SOURCE_LABEL[s]).join(", ")}`,
+    `Firmy docelowe: ${(p.targetCompanies ?? []).map((t) => `${t.name}${t.careersUrl ? ` ${t.careersUrl}` : ""}${careersApi(t.careersUrl) ? " (skan)" : ""}`).join("; ") || "-"}`,
     `Umiejętności (profil): ${p.skills.join(", ") || "-"}`,
     `O mnie / czego szukam: ${p.about || "-"}`,
     `Rozliczenie B2B (do kwot „na rękę”): ${payText(paySettings(p.pay))}${p.pay?.commuting ? "; UoP: dojazd z innej miejscowości" : ""}`,
@@ -362,9 +400,12 @@ server.registerTool(
     const todo = todos(jobs, profile.cv?.hash, Date.now(), db.companies);
     const watch = jobs.filter((j) => !j.demo && (["applied", "interview", "offer"].includes(j.status) || (j.status === "applying" && j.appliedAt)));
     const demo = jobs.filter((j) => j.demo).length;
+    const queue = sendQueue(jobs.filter((j) => !j.demo));
+    const targets = targetsToCheck(profile.targetCompanies);
     const missing = [
       !profile.cv && "brak CV",
       !profile.keywords.length && "brak fraz wyszukiwania",
+      !profile.minMonthlyPln && "brak minimalnej kwoty (zapytaj użytkownika; filtruje oferty i służy w negocjacjach)",
       !profile.skills.length && "brak listy umiejętności (wyciągnij z CV i zapisz update_profile skills)",
     ].filter(Boolean);
     return [
@@ -379,6 +420,12 @@ server.registerTool(
       demo
         ? `Dane testowe na tablicy: ${demo} ofert [TEST] fikcyjnych firm – nie oceniaj ich, nie szukaj ich w Gmailu ani w sieci. Usunięcie: Ustawienia → Dane testowe albo bun run demo:clear.`
         : "",
+      queue.length
+        ? `\nWyślij dziś (najpierw te aplikacje):\n${queue
+            .map((q) => `- [${q.jobId}] ${db.jobs[q.jobId].title} @ ${db.jobs[q.jobId].company}: ${[...q.why, q.ready ? "" : "brak pakietu (save_application_package)"].filter(Boolean).join(", ")}`)
+            .join("\n")}`
+        : "",
+      targets.length ? `\nStrony kariery do sprawdzenia:\n${targets.map((t) => `- ${t.name}${t.careersUrl ? `: ${t.careersUrl}` : " (brak linku)"}${t.note ? ` (${t.note})` : ""}`).join("\n")}` : "",
       todo.length ? `\nDo ogarnięcia:\n${todo.map((t) => `- [${t.jobId}] ${t.text}`).join("\n")}` : "Do ogarnięcia: nic.",
       watch.length
         ? `\nMail – aplikacje do obserwowania (sprawdzono skrzynkę: ${db.mailCheckedAt ? db.mailCheckedAt.slice(0, 16).replace("T", " ") : "nigdy"}):\n${watch
@@ -420,7 +467,7 @@ server.registerTool(
       min_monthly_pln: z.number().nullable().optional().describe("Expected minimum per month in PLN; offers clearly below are skipped by the scan."),
       exclude_keywords: z.array(z.string()).optional(),
       exclude_companies: z.array(z.string()).optional(),
-      sources: z.record(z.enum(SOURCES), z.boolean()).optional().describe("Turn portals on/off."),
+      sources: z.partialRecord(z.enum(SOURCES), z.boolean()).optional().describe("Turn portals on/off."),
       skills: z.array(z.string()).optional(),
       about: z.string().optional(),
       pay: z
@@ -500,18 +547,19 @@ server.registerTool(
   "scan_portals",
   {
     title: "Scan job portals",
-    description: "Searches Just Join IT, No Fluff Jobs and Bulldogjob (and LinkedIn's public search, Remotive and Himalayas if enabled) for the profile's keywords and adds offers published since the last scan (default) to the 'new' column, merging duplicates across portals. Takes up to a minute or two.",
+    description: "Searches Just Join IT, No Fluff Jobs and Bulldogjob (and LinkedIn's public search, Remotive and Himalayas if enabled) for the profile's keywords and adds offers published since each search last succeeded (default) to the 'new' column, merging duplicates across portals. Takes up to a minute or two.",
     inputSchema: {
       sources: z.array(z.enum(SOURCES)).optional().describe("Only these portals (default: all enabled)."),
       keywords: z.array(z.string()).optional().describe("One-off phrases instead of the profile's."),
-      days: z.number().int().min(1).max(30).optional().describe("Look back this many days instead of since the last scan."),
+      days: z.number().int().min(1).max(30).optional().describe("Look back this many days instead of since each search last succeeded."),
     },
   },
   tool(async (a: { sources?: Job["source"][]; keywords?: string[]; days?: number }) => {
     const r = await scan(a);
     const newest = [...r.newJobs].sort(compareJobs);
     return [
-      `Skan od ${r.since.slice(0, 10)}: dodano ${r.added} nowych ofert, odfiltrowano ${r.skipped} (wykluczenia, poziom, lokalizacja, widełki).`,
+      `Skan od ${r.since.slice(0, 10)}: dodano ${r.added} nowych ofert, odfiltrowano ${r.skipped}.`,
+      r.reasons.length ? `Powody: ${r.reasons.map((x) => `${x.reason} ${x.count}`).join(", ")}. Szczegóły: list_skipped.` : "",
       ...r.results.map((s) => `- ${SOURCE_LABEL[s.source]}: znaleziono ${s.found}, nowych ${s.added}${s.error ? ` ⚠ ${s.error}` : ""}`),
       newest.length ? `\nNowe:\n${newest.map((j) => `- ${oneLine(j)}`).join("\n")}` : "",
       newest.length ? "\nOceń je teraz: get_profile, potem get_job + rate_jobs." : "",
@@ -786,6 +834,7 @@ server.registerTool(
             text: z.string().describe("One Polish sentence with the substance."),
             at: z.string().optional().describe("When it happened (the e-mail's date), ISO."),
             date: z.string().optional().describe("Interview date / task deadline, YYYY-MM-DD."),
+            time: z.string().optional().describe("HH:MM, only when the message gives it."),
             from: z.string().optional(),
             subject: z.string().optional(),
           }),
@@ -798,7 +847,7 @@ server.registerTool(
     const jobs = await logEvents(events, checked_until);
     const head = checked_until ? `Skrzynka sprawdzona do ${checked_until.slice(0, 16).replace("T", " ")}.` : "";
     if (!jobs.length) return `${head} Brak nowych zdarzeń.`.trim();
-    return `${head}\nZapisano:\n${jobs.map((j) => `- ${oneLine(j)} → ${STATUS_LABEL[j.status]}${j.nextStep ? ` · ${j.nextStep.text}${j.nextStep.date ? ` (${j.nextStep.date})` : ""}` : ""}`).join("\n")}`.trim();
+    return `${head}\nZapisano:\n${jobs.map((j) => `- ${oneLine(j)} → ${STATUS_LABEL[j.status]}${j.nextStep ? ` · ${j.nextStep.text}${j.nextStep.date ? ` (${j.nextStep.date}${j.nextStep.time ? ` ${j.nextStep.time}` : ""})` : ""}` : ""}`).join("\n")}`.trim();
   }),
 );
 
@@ -822,16 +871,115 @@ server.registerTool(
 );
 
 server.registerTool(
+  "save_application_package",
+  {
+    title: "Save application package",
+    description:
+      "Saves everything for one application at once: tailored CV, cover letter and answers to the form's usual questions (Markdown, by the package rules in the server instructions), and moves the card to 'Aplikuję'. Documents left out stay as they were.",
+    inputSchema: {
+      job_id: z.string(),
+      cv: z.string().min(1),
+      letter: z.string().optional(),
+      answers: z.string().optional().describe('"## question" headings with short answers; unknown personal facts as "[do uzupełnienia]".'),
+      language: z.enum(["pl", "en"]).optional(),
+    },
+  },
+  tool(async (a: { job_id: string; cv: string; letter?: string; answers?: string; language?: "pl" | "en" }) => {
+    const job = await savePackage(a.job_id, { cv: a.cv, letter: a.letter, answers: a.answers }, a.language);
+    const blanks = [a.cv, a.letter, a.answers].join("\n").match(/\[do uzupełnienia[^\]]*\]/g)?.length ?? 0;
+    return [
+      `Pakiet zapisany: „${job.title} @ ${job.company}” → ${STATUS_LABEL[job.status]}. Podgląd, PDF i DOCX: http://127.0.0.1:3100/?job=${job.id}`,
+      blanks ? `Pola do uzupełnienia przez użytkownika: ${blanks}. Wymień je w odpowiedzi.` : "",
+      job.fit?.gaps.length ? `Braki do omówienia z użytkownikiem: ${job.fit.gaps.join("; ")}` : "",
+      `Ogłoszenie: ${job.url}`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }),
+);
+
+server.registerTool(
+  "list_skipped",
+  {
+    title: "Offers the filters turned away",
+    description:
+      "Offers the scans of the last 30 days found but the profile's filters turned away, with the reason: to check whether a filter is too strict. restore puts the given ones (by key) on the board despite the filters – only when the user wants them.",
+    inputSchema: {
+      reason: z.string().optional().describe('Text in the reason, e.g. "umowa", "lokalizacja", "tytuł".'),
+      query: z.string().optional().describe("Text in title or company."),
+      restore: z.array(z.string()).optional().describe("Keys to put on the board."),
+      limit: z.number().int().min(1).max(200).optional().describe("Default 40."),
+    },
+  },
+  tool(async (a: { reason?: string; query?: string; restore?: string[]; limit?: number }) => {
+    if (a.restore?.length) {
+      const added = await restoreSkipped(a.restore);
+      return added.length ? `Dodano na tablicę:\n${added.map((j) => `+ ${oneLine(j)}`).join("\n")}` : "Nie ma takich ofert na liście odfiltrowanych.";
+    }
+    const all = readSkipped();
+    if (!all.length) return "Brak odfiltrowanych ofert (lista powstaje przy skanie).";
+    const groups = new Map<string, number>();
+    for (const s of all) groups.set(reasonGroup(s.reason), (groups.get(reasonGroup(s.reason)) ?? 0) + 1);
+    const q = a.query?.toLowerCase();
+    // Off-topic titles are most of the list: shown only when asked for.
+    const found = all.filter((s) => (a.reason ? s.reason.toLowerCase().includes(a.reason.toLowerCase()) : q || s.reason !== TITLE_MISMATCH) && (!q || `${s.offer.title} ${s.offer.company}`.toLowerCase().includes(q)));
+    const shown = found.slice(0, a.limit ?? 40);
+    return [
+      `Odfiltrowane: ${[...groups].sort((x, y) => y[1] - x[1]).map(([r, n]) => `${r} ${n}`).join(", ")}`,
+      ...shown.map((s) => `- [${s.key}] ${s.offer.title} @ ${s.offer.company} · ${[s.offer.workMode && WORK_MODE_LABEL[s.offer.workMode], s.offer.location, s.offer.salaries?.[0] && formatSalary(s.offer.salaries[0])].filter(Boolean).join(", ")} · ${s.reason} · ${s.offer.url}`),
+      found.length > shown.length ? `…i ${found.length - shown.length} więcej.` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }),
+);
+
+server.registerTool(
+  "save_target_companies",
+  {
+    title: "Target companies",
+    description:
+      "The employers the user wants to work for. companies adds or updates them (career pages in Greenhouse, Lever and Ashby are then read by the scan), checked marks pages you or the user just looked through, remove takes companies off the list. Only companies the user named or agreed to.",
+    inputSchema: {
+      companies: z.array(z.object({ name: z.string(), careers_url: z.string().url().optional(), note: z.string().optional() })).optional(),
+      checked: z.array(z.string()).optional().describe("Company names."),
+      remove: z.array(z.string()).optional().describe("Company names."),
+    },
+  },
+  tool(async (a: { companies?: { name: string; careers_url?: string; note?: string }[]; checked?: string[]; remove?: string[] }) => {
+    const now = new Date().toISOString();
+    const same = (x: string, y: string) => x.trim().toLowerCase() === y.trim().toLowerCase();
+    const p = await updateProfile((p) => {
+      let list = (p.targetCompanies ?? []).filter((t) => !a.remove?.some((n) => same(n, t.name)));
+      for (const c of a.companies ?? []) {
+        const old = list.find((t) => same(t.name, c.name));
+        const next = { ...old, name: old?.name ?? c.name.trim(), careersUrl: c.careers_url ?? old?.careersUrl, note: c.note ?? old?.note };
+        list = old ? list.map((t) => (t === old ? next : t)) : [...list, next];
+      }
+      p.targetCompanies = list.map((t) => (a.checked?.some((n) => same(n, t.name)) ? { ...t, checkedAt: now } : t));
+    });
+    const list = p.targetCompanies ?? [];
+    return list.length
+      ? `Firmy docelowe (${list.length}):\n${list.map((t) => `- ${t.name}: ${t.careersUrl ?? "brak linku"}${careersApi(t.careersUrl) ? " · skan automatyczny" : t.checkedAt ? ` · sprawdzona ${t.checkedAt.slice(0, 10)}` : " · do sprawdzenia"}`).join("\n")}`
+      : "Lista firm docelowych jest pusta.";
+  }),
+);
+
+server.registerTool(
   "get_document",
   {
     title: "Get tailored document",
     description: "The current Markdown of a tailored CV or cover letter (the user may have edited it on the board) – read it before revising.",
-    inputSchema: { job_id: z.string(), kind: z.enum(DOC_KINDS) },
+    inputSchema: {
+      job_id: z.string(),
+      kind: z.enum(DOC_KINDS),
+      sent: z.boolean().optional().describe("The version that went out with the application, e.g. to prepare for the interview."),
+    },
   },
-  tool(async ({ job_id, kind }: { job_id: string; kind: (typeof DOC_KINDS)[number] }) => {
+  tool(async ({ job_id, kind, sent }: { job_id: string; kind: (typeof DOC_KINDS)[number]; sent?: boolean }) => {
     const job = readDb().jobs[job_id];
     if (!job) throw new Error(`Nie ma oferty o id "${job_id}".`);
-    const doc = job.documents?.[kind];
+    const doc = (sent ? job.sent?.documents : job.documents)?.[kind];
     return doc ? `${DOC_LABEL[kind]} (zmieniony ${doc.updatedAt.slice(0, 16).replace("T", " ")}):\n\n${doc.markdown}` : `Brak dokumentu ${DOC_LABEL[kind]} dla tej oferty.`;
   }),
 );
@@ -891,8 +1039,9 @@ server.registerTool(
       "\nNajczęściej wymagane (udział ofert; ✓ = jest w CV/profilu):",
       ...ins.skills.slice(0, 20).map((s) => `- ${s.inCv ? "✓" : "✗"} ${s.name}: ${Math.round(s.share * 100)}% (${s.count})`),
       ins.gaps.length ? `\nNajczęstsze braki w ocenach: ${ins.gaps.map((g) => `${g.text} (${g.count}×)`).join(", ")}` : "",
-      "\nŹródła (oferty / ocenione / śr. ocena / 65+ / wybrane / wysłane / rozmowy):",
-      ...ins.sources.map((s) => `- ${SOURCE_LABEL[s.source]}: ${s.offers} / ${s.rated} / ${s.avgFit ?? "–"} / ${s.good} / ${s.picked} / ${s.applied} / ${s.interviews}`),
+      "\nŹródła (oferty / ocenione / śr. ocena / 65+ / wybrane / wysłane / odpowiedzi / rozmowy):",
+      ...ins.sources.map((s) => `- ${SOURCE_LABEL[s.source]}: ${s.offers} / ${s.rated} / ${s.avgFit ?? "–"} / ${s.good} / ${s.picked} / ${s.applied} / ${s.answered} / ${s.interviews}`),
+      ins.dismissed.length ? `\nPowody odrzucenia ofert przez użytkownika: ${ins.dismissed.map((d) => `${DISMISS_LABEL[d.reason]} ${d.count}`).join(", ")}` : "",
       funnelText(),
       learningText(readDb().learningPlan),
       "\nTylko oferty zebrane przez Tropiciela (frazy i filtry użytkownika) – nie cały rynek. Wykresy: http://127.0.0.1:3100/insights",
@@ -960,15 +1109,22 @@ server.registerTool(
   {
     title: "Update offers",
     description:
-      "Moves offers between columns and edits their notes, star and next step. Several job_ids get the same change (e.g. close many as not_for_me).",
+      "Moves offers between columns and edits their notes, star, next step, contact person and application channel. Several job_ids get the same change (e.g. close many as not_for_me).",
     inputSchema: {
       job_ids: z.array(z.string()).min(1),
       status: z.enum(STATUSES).optional(),
       closed_reason: z.enum(CLOSED_REASONS).optional().describe("With status closed."),
+      dismiss_reason: z.enum(DISMISS_REASONS).optional().describe("With closed / not_for_me: why, when the user says it."),
+      contact: z
+        .object({ name: z.string().optional(), role: z.string().optional(), email: z.string().optional(), phone: z.string().optional(), linkedin: z.string().optional() })
+        .nullable()
+        .optional()
+        .describe("The recruiter or hiring manager; given fields are merged with the known ones, null clears."),
+      channel: z.enum(CHANNELS).optional().describe("How the application went out."),
       notes: z.string().optional().describe("Replaces the notes; empty clears them."),
       starred: z.boolean().optional(),
       next_step: z
-        .object({ text: z.string(), date: z.string().optional().describe("YYYY-MM-DD") })
+        .object({ text: z.string(), date: z.string().optional().describe("YYYY-MM-DD"), time: z.string().optional().describe("HH:MM") })
         .nullable()
         .optional()
         .describe("null clears it."),
@@ -984,15 +1140,21 @@ server.registerTool(
     job_ids: string[];
     status?: Job["status"];
     closed_reason?: Job["closedReason"];
+    dismiss_reason?: DismissReason;
+    contact?: Contact | null;
+    channel?: Channel;
     notes?: string;
     starred?: boolean;
-    next_step?: { text: string; date?: string } | null;
+    next_step?: { text: string; date?: string; time?: string } | null;
     applied_at?: string;
     offered?: Job["offered"] | null;
   }) => {
     const jobs = await patchJobs(a.job_ids, {
       status: a.status,
       closedReason: a.closed_reason,
+      dismissReason: a.dismiss_reason,
+      contact: a.contact,
+      channel: a.channel,
       notes: a.notes,
       starred: a.starred,
       nextStep: a.next_step,

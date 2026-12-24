@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterReason, inboxMismatches, jobKey, matchesKeywords, seniorityFrom, stackMatch, staleness, todos, workModeFrom } from "./jobs";
+import { careersApi, filterReason, inboxMismatches, jobKey, matchesKeywords, reasonGroup, sendQueue, seniorityFrom, stackMatch, staleness, targetsToCheck, todos, workModeFrom } from "./jobs";
 import { DEFAULT_PROFILE, type Job, type Profile } from "./types";
 
 const profile: Profile = { ...DEFAULT_PROFILE, locations: ["Kraków"], excludeKeywords: ["php"], minMonthlyPln: 20000 };
@@ -72,6 +72,21 @@ describe("filterReason", () => {
     expect(filterReason({ ...base, title: "Senior Product Manager" }, leads, { keywords: kw })).toBe("tytuł nie pasuje do fraz");
     // Without the scan's phrases (offers added by hand or from alerts) the title is not checked.
     expect(filterReason({ ...base, title: "Senior Product Manager" }, leads)).toBeUndefined();
+  });
+
+  it("knows the other names of an engineering leadership role", () => {
+    const kw = ["engineering manager", "head of engineering", "r&d manager"];
+    const ok = ["Engineering Director", "VP of Engineering", "Manager, Software Engineering", "Engineering Team Leader - Platform", "Head of R&D", "Head of Software Development", "Senior Manager, Product & Engineering", "Kierownik zespołu programistów", "Development Team Manager"];
+    for (const title of ok) expect(matchesKeywords({ title }, kw), title).toBe(true);
+    const no = ["Business Development Manager", "Head of Business Development", "Director, Product Development", "Delivery Manager", "Software Engineer", "Senior Project Manager (Custom Application Development, AI)", "Head of Sales"];
+    for (const title of no) expect(matchesKeywords({ title }, kw), title).toBe(false);
+    // Only for those who look for such roles, and at the level they look for.
+    expect(matchesKeywords({ title: "VP of Engineering" }, ["java"])).toBe(false);
+    expect(matchesKeywords({ title: "VP of Engineering" }, ["engineering manager"])).toBe(false);
+  });
+
+  it("keeps an offer that names only the bottom of its range", () => {
+    expect(filterReason({ ...base, salaries: [{ currency: "PLN", period: "month", monthlyPln: { min: 15000 } }] }, profile)).toBeUndefined();
   });
 
   it("respects the contract and skips offers abroad", () => {
@@ -152,6 +167,55 @@ describe("todos", () => {
     expect(todos(jobs, undefined, now).filter((t) => t.kind === "research").map((t) => t.jobId)).toEqual(["1"]);
     expect(todos(jobs, undefined, now, researched("2026-08-01T00:00:00Z")).some((t) => t.kind === "research")).toBe(true);
   });
+});
+
+describe("offers waiting for the user", () => {
+  const now = Date.parse("2026-11-10T12:00:00Z");
+  const fit = (score: number) => ({ score, verdict: "good" as const, summary: "", strengths: [], gaps: [], ratedAt: "" });
+
+  it("asks about picked offers left alone, expired ones and finished interviews", () => {
+    const list = todos(
+      [
+        job({ id: "1", status: "interesting", statusChangedAt: "2026-11-06T00:00:00Z" }),
+        job({ id: "2", status: "applying", statusChangedAt: "2026-11-09T12:00:00Z" }),
+        job({ id: "3", status: "interesting", statusChangedAt: "2026-11-01T00:00:00Z", expiresAt: "2026-11-08T00:00:00Z" }),
+        job({ id: "4", status: "interview", statusChangedAt: "2026-11-01T00:00:00Z", nextStep: { text: "Rozmowa", date: "2026-11-09" } }),
+      ],
+      undefined,
+      now,
+    ).filter((t) => t.kind !== "research");
+    expect(list.map((t) => [t.jobId, t.kind])).toEqual([["3", "expiring"], ["4", "debrief"], ["1", "stuck"]]);
+  });
+
+  it("queues the applications most worth sending", () => {
+    const q = sendQueue(
+      [
+        job({ id: "best", status: "interesting", fit: fit(82) }),
+        job({ id: "ready", status: "applying", fit: fit(70), documents: { cv: { markdown: "x", updatedAt: "" } } }),
+        job({ id: "ending", status: "interesting", fit: fit(60), expiresAt: "2026-11-12T00:00:00Z" }),
+        job({ id: "weak", status: "interesting", fit: fit(30) }),
+        job({ id: "expired", status: "interesting", fit: fit(90), expiresAt: "2026-11-09T00:00:00Z" }),
+        job({ id: "sent", status: "applied", fit: fit(95) }),
+        job({ id: "new", fit: fit(95) }),
+      ],
+      now,
+    );
+    expect(q.map((x) => x.jobId)).toEqual(["ready", "ending", "best"]);
+    expect(q[0]).toMatchObject({ ready: true });
+    expect(q[1].why).toContain("wygasa za 2 dni");
+  });
+
+  it("reminds weekly of career pages the scan cannot read", () => {
+    expect(careersApi("https://jobs.lever.co/acme/123")).toEqual({ system: "lever", board: "acme" });
+    expect(careersApi("https://boards.greenhouse.io/embed/job_board?for=acme")).toEqual({ system: "greenhouse", board: "acme" });
+    expect(careersApi("https://acme.pl/kariera")).toBeUndefined();
+    const t = (name: string, over = {}) => ({ name, careersUrl: "https://x.pl", ...over });
+    expect(targetsToCheck([t("a"), t("b", { checkedAt: "2026-11-08T00:00:00Z" }), t("c", { checkedAt: "2026-11-01T00:00:00Z" }), t("d", { careersUrl: "https://jobs.ashbyhq.com/d" })], now).map((x) => x.name)).toEqual(["a", "c"]);
+  });
+});
+
+it("groups the reasons by kind", () => {
+  expect(["poza Polską (London)", "lokalizacja Kraków (hybrid)", "umowa B2B"].map(reasonGroup)).toEqual(["poza Polską", "lokalizacja", "umowa B2B"]);
 });
 
 describe("staleness", () => {

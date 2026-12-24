@@ -18,6 +18,11 @@ export function agoTime(iso?: string, now = Date.now()): string {
   return ago(iso, now);
 }
 
+/** Today's date where the user is (toISOString would give yesterday's just after midnight). */
+export function localDay(d = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 export const fitClass = (fit?: Fit) => fit?.verdict ?? "stack";
 
 /** "java, kotlin , spring" → ["java", "kotlin", "spring"] */

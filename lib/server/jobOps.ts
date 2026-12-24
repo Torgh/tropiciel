@@ -3,8 +3,11 @@ import {
   CLOSED_LABEL,
   STATUS_LABEL,
   type AppDoc,
+  type Channel,
   type ClosedReason,
   type CompanyInfo,
+  type Contact,
+  type DismissReason,
   type DocKind,
   type EventKind,
   type Fit,
@@ -12,6 +15,7 @@ import {
   type JobEvent,
   type LearningItem,
   type LearningPlan,
+  type NextStep,
   type Status,
   type Verdict,
 } from "../types";
@@ -23,12 +27,35 @@ export class NotFound extends Error {}
 export interface JobPatch {
   status?: Status;
   closedReason?: ClosedReason;
+  /** Why the user turned it down; null clears it. */
+  dismissReason?: DismissReason | null;
+  /** Merged with what is known; an empty string clears a field, null the whole contact. */
+  contact?: Contact | null;
+  channel?: Channel | null;
   notes?: string;
   starred?: boolean;
-  nextStep?: { date?: string; text: string } | null;
+  nextStep?: NextStep | null;
   appliedAt?: string;
   /** What the company proposed; null clears it. */
   offered?: Job["offered"] | null;
+}
+
+const CONTACT_FIELDS = ["name", "role", "email", "phone", "linkedin"] as const;
+
+/** Freezes the documents that go out with an application. */
+function freezeSent(job: Job, now: string) {
+  const { cv, letter, answers } = job.documents ?? {};
+  const documents = { ...(cv && { cv }), ...(letter && { letter }), ...(answers && { answers }) };
+  if (Object.keys(documents).length) job.sent = structuredClone({ at: now, documents });
+  else delete job.sent;
+}
+
+/** "Anna Nowak <anna@acme.pl>" → the recruiter's name and address; undefined for automatic senders. */
+export function contactFrom(from: string | undefined): Contact | undefined {
+  const email = from?.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/)?.[0];
+  if (!email || /^(no-?reply|do-?not-?reply|notifications?|jobs?|mailer|system|powiadomienia)\b|no-?reply|@(.*\.)?(greenhouse|lever|workable|teamtailor|smartrecruiters|recruitee|personio|erecruiter|linkedin|pracuj)\b/i.test(email)) return undefined;
+  const name = from!.replace(/<.*$/, "").replace(/["']/g, "").trim();
+  return { email, ...(name && !name.includes("@") && { name }) };
 }
 
 export function pushEvent(job: Job, event: JobEvent) {
@@ -41,7 +68,11 @@ export function applyPatch(job: Job, patch: JobPatch, now = new Date().toISOStri
     job.status = patch.status;
     job.statusChangedAt = now;
     if (patch.status === "applied" && !job.appliedAt) job.appliedAt = now.slice(0, 10);
-    if (patch.status !== "closed") delete job.closedReason;
+    if (patch.status === "applied" && (from === "new" || from === "interesting" || from === "applying")) freezeSent(job, now);
+    if (patch.status !== "closed") {
+      delete job.closedReason;
+      delete job.dismissReason;
+    }
     // Sorting out the inbox is not part of an application's story.
     if (recordStatus && !(from === "new" && (patch.status === "interesting" || patch.status === "closed"))) {
       const reason = patch.status === "closed" && patch.closedReason ? ` (${CLOSED_LABEL[patch.closedReason]})` : "";
@@ -52,6 +83,21 @@ export function applyPatch(job: Job, patch: JobPatch, now = new Date().toISOStri
     if (patch.closedReason) job.closedReason = patch.closedReason;
     else job.closedReason ??= "not_for_me";
   }
+  if (patch.dismissReason !== undefined) {
+    if (patch.dismissReason) job.dismissReason = patch.dismissReason;
+    else delete job.dismissReason;
+  }
+  if (patch.channel !== undefined) {
+    if (patch.channel) job.channel = patch.channel;
+    else delete job.channel;
+  }
+  if (patch.contact === null) delete job.contact;
+  else if (patch.contact) {
+    const merged = { ...job.contact, ...patch.contact };
+    const contact = Object.fromEntries(CONTACT_FIELDS.map((k) => [k, merged[k]?.trim()]).filter(([, v]) => v)) as Contact;
+    if (Object.keys(contact).length) job.contact = contact;
+    else delete job.contact;
+  }
   if (patch.notes !== undefined) job.notes = patch.notes || undefined;
   if (patch.starred !== undefined) job.starred = patch.starred || undefined;
   if (patch.appliedAt !== undefined) job.appliedAt = patch.appliedAt || undefined;
@@ -61,7 +107,7 @@ export function applyPatch(job: Job, patch: JobPatch, now = new Date().toISOStri
     else delete job.offered;
   }
   if (patch.nextStep !== undefined) {
-    if (patch.nextStep && patch.nextStep.text.trim()) job.nextStep = { text: patch.nextStep.text.trim(), date: patch.nextStep.date || undefined };
+    if (patch.nextStep && patch.nextStep.text.trim()) job.nextStep = { text: patch.nextStep.text.trim(), date: patch.nextStep.date || undefined, ...(patch.nextStep.date && /^([01]\d|2[0-3]):[0-5]\d$/.test(patch.nextStep.time ?? "") && { time: patch.nextStep.time }) };
     else delete job.nextStep;
   }
   job.updatedAt = now;
@@ -154,6 +200,8 @@ export interface EventInput {
   subject?: string;
   /** Interview / task deadline (YYYY-MM-DD) for interview_invite and task. */
   date?: string;
+  /** HH:MM, when the message gives the hour. */
+  time?: string;
 }
 
 /** What an event does to the card besides being recorded. */
@@ -162,9 +210,9 @@ function eventPatch(e: EventInput, job: Job): JobPatch {
     case "sent":
       return job.status === "new" || job.status === "interesting" || job.status === "applying" ? { status: "applied", appliedAt: (e.at ?? "").slice(0, 10) || undefined } : {};
     case "interview_invite":
-      return { status: job.status === "offer" ? undefined : "interview", nextStep: { text: e.text, date: e.date } };
+      return { status: job.status === "offer" ? undefined : "interview", nextStep: { text: e.text, date: e.date, time: e.time } };
     case "task":
-      return { nextStep: { text: e.text, date: e.date } };
+      return { nextStep: { text: e.text, date: e.date, time: e.time } };
     case "rejection":
       return { status: "closed", closedReason: "rejected", nextStep: null };
     case "offer":
@@ -188,6 +236,8 @@ export function logEvents(events: EventInput[], checkedUntil?: string, by: JobEv
       if (duplicate) return job;
       pushEvent(job, { at, kind: e.kind, text: e.text.trim(), by, from: e.from, subject: e.subject });
       const patch = eventPatch(e, job);
+      // The person who wrote is the one to answer: remembered unless a contact is already there.
+      if (!job.contact && (e.kind === "reply" || e.kind === "interview_invite" || e.kind === "task" || e.kind === "offer")) patch.contact = contactFrom(e.from);
       if (patch.status === undefined) delete patch.status;
       // The event itself tells the story; no separate "status changed" entry.
       applyPatch(job, patch, new Date().toISOString(), by, false);
@@ -195,6 +245,24 @@ export function logEvents(events: EventInput[], checkedUntil?: string, by: JobEv
     });
     if (checkedUntil) db.mailCheckedAt = new Date(checkedUntil).toISOString();
     return [...new Map(changed.map((j) => [j.id, j])).values()];
+  });
+}
+
+/**
+ * Everything an application needs in one go: tailored CV, cover letter and answers to the form's usual questions.
+ * The card moves to "Aplikuję".
+ */
+export function savePackage(jobId: string, docs: Partial<Record<"cv" | "letter" | "answers", string>>, language?: AppDoc["language"]): Promise<Job> {
+  return updateDb((db) => {
+    const job = db.jobs[jobId];
+    if (!job) throw new NotFound(`Nie ma oferty o id "${jobId}".`);
+    const now = new Date().toISOString();
+    for (const kind of ["cv", "letter", "answers"] as const) {
+      const text = docs[kind]?.trim();
+      if (text) job.documents = { ...job.documents, [kind]: { markdown: text, updatedAt: now, language: language ?? job.documents?.[kind]?.language } };
+    }
+    applyPatch(job, job.status === "new" || job.status === "interesting" ? { status: "applying" } : {}, now, "claude");
+    return job;
   });
 }
 

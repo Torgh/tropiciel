@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { agoTime } from "@/lib/format";
 import { ACTIVE } from "@/lib/jobs";
 import { paySettings } from "@/lib/pay";
-import { SOURCE_LABEL, type SourceId } from "@/lib/types";
+import { DISMISS_LABEL, DISMISS_REASONS, SOURCE_LABEL, type SourceId } from "@/lib/types";
 import type { BoardData } from "@/lib/view";
 import { api, saveOnboarding, useBoard } from "./api";
 import { Inbox } from "./Inbox";
@@ -21,7 +21,7 @@ export function App() {
   const { data, error, setError, load, update, undo, undoLast, dismissUndo } = useBoard();
   const [tab, setTab] = useState<Tab>("today");
   const [scanning, setScanning] = useState(false);
-  const [scanMsg, setScanMsg] = useState<string>();
+  const [scanMsg, setScanMsg] = useState<React.ReactNode>();
   /** ?job=<id> opens that offer (Claude links to cards like this). */
   const [linkedId, setLinkedId] = useState<string>();
   /** The linked offer and the view it lives in, decided once when the data arrives. */
@@ -56,7 +56,7 @@ export function App() {
 
   useEffect(() => {
     if (!undo) return;
-    const t = setTimeout(dismissUndo, 7000);
+    const t = setTimeout(dismissUndo, undo.dismissed ? 10_000 : 7000);
     return () => clearTimeout(t);
   }, [undo, dismissUndo]);
 
@@ -64,9 +64,14 @@ export function App() {
     setScanning(true);
     setScanMsg(undefined);
     try {
-      const r = await api<{ added: number; skipped: number; results: { source: SourceId; added: number; error?: string }[] }>("/api/scan", { method: "POST" });
+      const r = await api<{ added: number; skipped: number; reasons: { reason: string; count: number }[]; results: { source: SourceId; added: number; error?: string }[] }>("/api/scan", { method: "POST" });
       const errs = r.results.filter((s) => s.error).map((s) => `${SOURCE_LABEL[s.source]}: ${s.error}`);
-      setScanMsg(`Dodano ${r.added} nowych ofert (odfiltrowano ${r.skipped}).${errs.length ? ` ⚠ ${errs.join("; ")}` : ""}`);
+      setScanMsg(
+        <>
+          Dodano {r.added} nowych ofert. <Link href="/skipped">Odfiltrowano {r.skipped}</Link>
+          {r.reasons.length > 0 && ` (${r.reasons.slice(0, 4).map((x) => `${x.reason}: ${x.count}`).join(", ")})`}.{errs.length > 0 && ` Uwaga: ${errs.join("; ")}`}
+        </>,
+      );
       if (r.added) choose("inbox");
       await load();
     } catch (e) {
@@ -156,6 +161,23 @@ export function App() {
       {undo && (
         <div className="toast" role="status">
           {undo.label}
+          {undo.dismissed && (
+            <span className="toast-why" role="group" aria-label="Dlaczego?">
+              Dlaczego?
+              {DISMISS_REASONS.map((r) => (
+                <button
+                  key={r}
+                  className="btn small"
+                  onClick={() => {
+                    update(undo.dismissed!, { dismissReason: r });
+                    dismissUndo();
+                  }}
+                >
+                  {DISMISS_LABEL[r]}
+                </button>
+              ))}
+            </span>
+          )}
           <button className="btn small" onClick={undoLast}>
             Cofnij <kbd>Z</kbd>
           </button>

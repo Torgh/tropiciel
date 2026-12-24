@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { FOLLOW_UP_DAYS, followUpDraft, followUpState, applicantName } from "@/lib/followup";
+import { AFTER_INTERVIEW_DAYS, FOLLOW_UP_DAYS, followUpDraft, followUpState, applicantName } from "@/lib/followup";
 import type { Job } from "@/lib/types";
 import { api } from "./api";
 
@@ -27,7 +27,7 @@ export function FollowUp({ job, cvText, matched, onChanged }: { job: Job; cvText
       await api("/api/jobs/events", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ job_id: job.id, kind: "follow_up", text: state.count ? `Wysłano ${state.count + 1}. przypomnienie` : "Wysłano przypomnienie o aplikacji" }),
+        body: JSON.stringify({ job_id: job.id, kind: "follow_up", text: interview ? "Wysłano wiadomość po rozmowie" : state.count ? `Wysłano ${state.count + 1}. przypomnienie` : "Wysłano przypomnienie o aplikacji" }),
       });
       setOpen(false);
       setBody(undefined);
@@ -37,7 +37,15 @@ export function FollowUp({ job, cvText, matched, onChanged }: { job: Job; cvText
     }
   };
 
-  const status = state.giveUp
+  const interview = state.stage === "interview";
+  const contact = job.contact?.email;
+  const status = interview
+    ? state.giveUp
+      ? `Cisza od ${state.quietDays} dni mimo ${state.count} przypomnień: rozważ zamknięcie.`
+      : state.due
+        ? `Od rozmowy minęło ${state.quietDays} dni bez odpowiedzi: zapytaj o decyzję.`
+        : `Po rozmowie warto podziękować, a po ${AFTER_INTERVIEW_DAYS} dniach ciszy zapytać o decyzję.`
+    : state.giveUp
     ? `Cisza od ${state.quietDays} dni mimo ${state.count} przypomnień – rozważ zamknięcie (Odrzucili / Wygasła) i skup się na innych ofertach.`
     : state.due
       ? `Brak odpowiedzi od ${state.quietDays} dni – czas się przypomnieć${state.count ? " (ostatni raz)" : ""}.`
@@ -64,7 +72,7 @@ export function FollowUp({ job, cvText, matched, onChanged }: { job: Job; cvText
             <button className="btn small" onClick={copy}>
               {copied ? "Skopiowano ✓" : "Kopiuj"}
             </button>
-            <a className="btn small" href={`mailto:?subject=${encodeURIComponent(draft.subject)}&body=${encodeURIComponent(text)}`}>
+            <a className="btn small" href={`mailto:${contact ? encodeURIComponent(contact) : ""}?subject=${encodeURIComponent(draft.subject)}&body=${encodeURIComponent(text)}`}>
               Otwórz w poczcie
             </a>
             <button className="btn primary small" style={{ marginLeft: "auto" }} onClick={markSent}>
@@ -72,7 +80,7 @@ export function FollowUp({ job, cvText, matched, onChanged }: { job: Job; cvText
             </button>
           </div>
           <p className="muted small">
-            Wyślij na adres rekrutera z ogłoszenia lub z potwierdzenia aplikacji (odpowiedz na tamten wątek). Dopracowaną wersję napisze Claude: <i>„napisz follow-up do oferty {job.id}”</i>.
+            {contact ? `Adresat: ${job.contact?.name ? `${job.contact.name}, ` : ""}${contact}.` : "Wyślij na adres rekrutera z ogłoszenia lub z potwierdzenia aplikacji i zapisz go w sekcji Kontakt."} Dopracowaną wersję napisze Claude: <i>„napisz follow-up do oferty {job.id}”</i>.
           </p>
           {error && <p className="error small">{error}</p>}
         </>

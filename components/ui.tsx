@@ -58,11 +58,31 @@ export function Logo({ src, name, size = 36 }: { src?: string; name: string; siz
   );
 }
 
+/** Copies the sentence to paste into Claude: the board itself has no access to it. */
+export function CopyPrompt({ text, label = "Kopiuj polecenie dla Claude" }: { text: string; label?: string }) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setState("copied");
+    } catch {
+      setState("failed");
+    }
+    setTimeout(() => setState("idle"), 2000);
+  };
+  return (
+    <button className="btn small" onClick={copy} title={text}>
+      {state === "copied" ? "Skopiowano" : state === "failed" ? "Nie udało się skopiować" : label}
+    </button>
+  );
+}
+
 export function Kbd({ children }: { children: React.ReactNode }) {
   return <kbd>{children}</kbd>;
 }
 
 const ICONS = {
+  send: <><path d="M22 2 11 13" /><path d="m22 2-7 20-4-9-9-4z" /></>,
   calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></>,
   mail: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>,
   clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,

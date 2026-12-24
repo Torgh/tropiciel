@@ -6,6 +6,6 @@ export const maxDuration = 300;
 export async function POST() {
   return handle(async () => {
     const r = await scan();
-    return { added: r.added, skipped: r.skipped, results: r.results, since: r.since };
+    return { added: r.added, skipped: r.skipped, reasons: r.reasons, results: r.results, since: r.since };
   });
 }

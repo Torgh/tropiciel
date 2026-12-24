@@ -1,6 +1,6 @@
 /** Shared data model of Tropiciel: used by the board, the API routes, the scanner and the MCP server. */
 
-export const SOURCES = ["linkedin", "justjoin", "nofluff", "bulldogjob", "pracuj", "protocol", "olx", "remotive", "himalayas", "other"] as const;
+export const SOURCES = ["linkedin", "justjoin", "nofluff", "bulldogjob", "pracuj", "protocol", "olx", "remotive", "himalayas", "careers", "other"] as const;
 export type SourceId = (typeof SOURCES)[number];
 
 export const SOURCE_LABEL: Record<SourceId, string> = {
@@ -13,6 +13,7 @@ export const SOURCE_LABEL: Record<SourceId, string> = {
   olx: "OLX",
   remotive: "Remotive",
   himalayas: "Himalayas",
+  careers: "Strona firmy",
   other: "Inne",
 };
 
@@ -20,7 +21,7 @@ export const SOURCE_LABEL: Record<SourceId, string> = {
  * Sources the scanner searches by itself. LinkedIn's public search is opt-in (it throttles quickly);
  * LinkedIn, Pracuj.pl and OLX offers arrive from the user: screenshots, links, saved e-mail alerts (.eml).
  */
-export const SCANNABLE: SourceId[] = ["justjoin", "nofluff", "bulldogjob", "linkedin", "remotive", "himalayas"];
+export const SCANNABLE: SourceId[] = ["justjoin", "nofluff", "bulldogjob", "linkedin", "remotive", "himalayas", "careers"];
 
 /** Remote job boards from abroad: a different market (often USD/EUR), so off unless the user wants them. */
 export const ABROAD: SourceId[] = ["remotive", "himalayas"];
@@ -47,6 +48,47 @@ export const CLOSED_LABEL: Record<ClosedReason, string> = {
   withdrew: "Wycofałem się",
   accepted: "Przyjęta 🎉",
 };
+
+/** Why the user turned an offer down: one click after rejecting it, used to tighten filters and ratings. */
+export const DISMISS_REASONS = ["pay", "stack", "level", "location", "company", "contract"] as const;
+export type DismissReason = (typeof DISMISS_REASONS)[number];
+export const DISMISS_LABEL: Record<DismissReason, string> = {
+  pay: "Pieniądze",
+  stack: "Technologie",
+  level: "Poziom / rola",
+  location: "Miejsce / tryb",
+  company: "Firma",
+  contract: "Umowa",
+};
+
+/** How the application went out: shows which way gets answers. */
+export const CHANNELS = ["portal", "company_site", "referral", "recruiter", "other"] as const;
+export type Channel = (typeof CHANNELS)[number];
+export const CHANNEL_LABEL: Record<Channel, string> = {
+  portal: "Portal z ofertami",
+  company_site: "Strona firmy",
+  referral: "Polecenie",
+  recruiter: "Rekruter",
+  other: "Inaczej",
+};
+
+/** The person to write to about an application. */
+export interface Contact {
+  name?: string;
+  role?: string;
+  email?: string;
+  phone?: string;
+  linkedin?: string;
+}
+
+/** An employer the user wants to work for: its career page is watched. */
+export interface TargetCompany {
+  name: string;
+  careersUrl?: string;
+  note?: string;
+  /** When the user (or Claude) last looked at a page the scan cannot read. */
+  checkedAt?: string;
+}
 
 export type WorkMode = "remote" | "hybrid" | "office";
 export const WORK_MODE_LABEL: Record<WorkMode, string> = { remote: "Zdalnie", hybrid: "Hybrydowo", office: "Stacjonarnie" };
@@ -142,13 +184,21 @@ export interface AppDoc {
   language?: "pl" | "en";
 }
 
-export const DOC_KINDS = ["cv", "letter", "prep"] as const;
+export const DOC_KINDS = ["cv", "letter", "answers", "prep"] as const;
 export type DocKind = (typeof DOC_KINDS)[number];
-export const DOC_LABEL: Record<DocKind, string> = { cv: "CV", letter: "List motywacyjny", prep: "Przygotowanie do rozmowy" };
+export const DOC_LABEL: Record<DocKind, string> = { cv: "CV", letter: "List motywacyjny", answers: "Odpowiedzi do formularza", prep: "Przygotowanie do rozmowy" };
 
 export interface JobLink {
   source: SourceId;
   url: string;
+}
+
+export interface NextStep {
+  text: string;
+  /** YYYY-MM-DD */
+  date?: string;
+  /** HH:MM, local time. */
+  time?: string;
 }
 
 export interface Job {
@@ -187,6 +237,7 @@ export interface Job {
   status: Status;
   statusChangedAt: string;
   closedReason?: ClosedReason;
+  dismissReason?: DismissReason;
   fit?: Fit;
   /** Share (0–100) of the offer's listed skills that appear in the CV / profile skills: a quick pre-filter. */
   stackMatch?: number;
@@ -194,11 +245,19 @@ export interface Job {
   notes?: string;
   appliedAt?: string;
   /** Next thing to do (follow-up, interview) and its date. */
-  nextStep?: { date?: string; text: string };
+  nextStep?: NextStep;
+  /** Who to write to. */
+  contact?: Contact;
+  /** How the application was sent. */
+  channel?: Channel;
   /** The application's history, oldest first. */
   events?: JobEvent[];
   /** CV, cover letter and interview preparation tailored for this offer. */
   documents?: Partial<Record<DocKind, AppDoc>>;
+  /** The documents as they were when the application went out: later edits do not change them. */
+  sent?: { at: string; documents: Partial<Record<DocKind, AppDoc>> };
+  /** An earlier application to the same role (closed long ago, published again). */
+  previousId?: string;
   /** What the company actually proposed (monthly PLN: B2B net, UoP gross), for the negotiation panel. */
   offered?: { monthly: number; contract: "b2b" | "uop" };
   /** Test data (lib/demo.ts): removed together on request, never mixed with real offers. */
@@ -236,6 +295,8 @@ export interface Profile {
   /** Free text: what the user is looking for, deal-breakers, the domain they want. */
   about?: string;
   cv?: CvInfo;
+  /** Employers whose career pages are watched. */
+  targetCompanies?: TargetCompany[];
   /** How the user would settle a B2B contract, for the "na rękę" estimates (lib/pay.ts). */
   pay?: {
     form?: "ryczalt" | "liniowy" | "skala";
@@ -257,6 +318,15 @@ export interface ScanSourceResult {
   found: number;
   added: number;
   error?: string;
+}
+
+/** An offer the scan found but the profile's filters turned away: kept so the user can check the filters. */
+export interface SkippedOffer {
+  key: string;
+  reason: string;
+  /** When the scan last saw it. */
+  at: string;
+  offer: JobInput;
 }
 
 export interface ScanRecord {
@@ -322,6 +392,8 @@ export interface Db {
   version: number;
   jobs: Record<string, Job>;
   scans: ScanRecord[];
+  /** Until when each portal was searched for each phrase ("justjoin|engineering manager" → ISO time). */
+  scanCursors?: Record<string, string>;
   /** By companyKey(). */
   companies?: Record<string, CompanyInfo>;
   /** Until when Claude has gone through the mailbox for replies from employers. */
@@ -337,7 +409,7 @@ export const DEFAULT_PROFILE: Profile = {
   contracts: ["b2b", "uop"],
   excludeKeywords: [],
   excludeCompanies: [],
-  sources: { linkedin: false, justjoin: true, nofluff: true, bulldogjob: true, pracuj: true, protocol: true, olx: true, remotive: false, himalayas: false, other: true },
+  sources: { linkedin: false, justjoin: true, nofluff: true, bulldogjob: true, pracuj: true, protocol: true, olx: true, remotive: false, himalayas: false, careers: true, other: true },
   skills: [],
 };
 

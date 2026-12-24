@@ -1,16 +1,20 @@
-import { seniorityFrom, workModeFrom } from "../jobs";
+import { careersApi, fold, seniorityFrom, workModeFrom } from "../jobs";
 import { parseSalaryText } from "../salary";
-import type { Contract, Job, JobInput, Period, Profile, Salary, SourceId, WorkMode } from "../types";
+import type { Contract, Job, JobInput, Period, Profile, Salary, SourceId, TargetCompany, WorkMode } from "../types";
 import { decodeEntities, fetchJson, fetchText, htmlToText, pause } from "./http";
 
 export interface SearchOptions {
   since: Date;
   profile: Profile;
+  /** Reports a problem that did not stop the search (a cut-off list, one company's page failing). */
+  warn?: (message: string) => void;
 }
 
 export interface Source {
   id: SourceId;
   search(keyword: string, opts: SearchOptions): Promise<JobInput[]>;
+  /** The source returns everything at once: it is asked one time per scan, not once per phrase. */
+  once?: boolean;
   /** Full description of one offer as plain text. */
   details(job: Pick<Job, "url" | "externalId">): Promise<string>;
 }
@@ -19,6 +23,8 @@ const newerThan = (iso: string | undefined, since: Date) => !iso || Date.parse(i
 const enc = encodeURIComponent;
 
 // ───────────────────────────── Just Join IT ─────────────────────────────
+
+const JJIT_MAX = 1000;
 
 interface JjitOffer {
   slug: string;
@@ -62,9 +68,16 @@ export function inPoland(lat?: number | string, lon?: number | string): boolean 
   return a >= 48.9 && a <= 55 && b >= 14 && b <= 24.2;
 }
 
+/** Portals sometimes pair a Polish city with a foreign head office's coordinates (Szczecin on Berlin's). */
+const POLISH_CITIES = new Set(
+  ("warszawa warsaw krakow cracow wroclaw poznan gdansk gdynia sopot trojmiasto lodz katowice szczecin lublin bialystok bydgoszcz torun rzeszow kielce olsztyn opole " +
+    "gliwice czestochowa radom zabrze bytom tychy zielona-gora gorzow-wielkopolski bielsko-biala koszalin slupsk elblag plock tarnow kalisz legnica walbrzych nowy-sacz rybnik").split(" "),
+);
+const isPolishCity = (city?: string) => !!city && POLISH_CITIES.has(fold(city).replace(/ /g, "-"));
+
 export function mapJustJoin(o: JjitOffer): JobInput {
   const places = o.locations?.length ? o.locations : [{ city: o.city, latitude: o.latitude, longitude: o.longitude }];
-  const known = places.map((p) => inPoland(p.latitude, p.longitude)).filter((v): v is boolean => v !== undefined);
+  const known = places.map((p) => isPolishCity(p.city) || inPoland(p.latitude, p.longitude)).filter((v): v is boolean => v !== undefined);
   const cities = [...new Set(places.map((p) => p.city).filter((c): c is string => !!c))];
   const salaries: Salary[] = (o.employmentTypes ?? [])
     .filter((e) => e.currencySource !== "conversion" && (e.from || e.to))
@@ -103,10 +116,15 @@ export function mapJustJoin(o: JjitOffer): JobInput {
 
 const justjoin: Source = {
   id: "justjoin",
-  async search(keyword, { since }) {
+  async search(keyword, { since, warn }) {
     const out: JobInput[] = [];
-    // The API pages by 10; stop at the first page older than the last scan.
-    for (let from = 0; from < 200; from += 10) {
+    // The API pages by 10 whatever perPage says; stop at the first page older than the last scan. Offers are
+    // re-dated often, so even two days can be hundreds of results: the limit is only a safety stop.
+    for (let from = 0; ; from += 10) {
+      if (from >= JJIT_MAX) {
+        warn?.(`${keyword}: przejrzano ${JJIT_MAX} najnowszych wyników, starsze pominięto`);
+        break;
+      }
       const url = `https://justjoin.it/api/candidate-api/offers?keywords=${enc(keyword)}&perPage=10&from=${from}&sortBy=publishedAt&orderBy=descending`;
       const page = await fetchJson<{ data: JjitOffer[] }>(url);
       const fresh = page.data.filter((o) => newerThan(o.publishedAt ?? o.lastPublishedAt, since));
@@ -601,11 +619,92 @@ const himalayas: Source = {
   details: async (job) => pageDescription(job.url),
 };
 
+// ───────────────────────────── career pages of the target companies ─────────────────────────────
+
+/** Whether a career page's location is one the user can take: Poland, or remote without another country named. */
+export function careersPlace(text: string | undefined): { abroad: boolean; workMode?: WorkMode } {
+  const t = fold(text ?? "");
+  const workMode = workModeFrom(text);
+  if (/\b(poland|polska|europe|european union|emea|eu|cet|worldwide|anywhere|global)\b/.test(t)) return { abroad: false, workMode };
+  if ((text ?? "").split(/[,;/|()]|\s-\s/).some((p) => isPolishCity(p))) return { abroad: false, workMode };
+  const rest = t.replace(/\b(fully|remote|zdalnie|hybrid|office|home|based|or|first)\b/g, "").trim();
+  return { abroad: rest.length > 0, workMode };
+}
+
+interface GreenhouseJob { id: number; title: string; absolute_url: string; location?: { name?: string }; first_published?: string; updated_at?: string; content?: string }
+interface LeverJob { id: string; text: string; hostedUrl: string; categories?: { location?: string; allLocations?: string[] }; workplaceType?: string; createdAt?: number; descriptionPlain?: string }
+interface AshbyJob { id: string; title: string; jobUrl: string; location?: string; secondaryLocations?: { location?: string }[]; isRemote?: boolean; publishedAt?: string; descriptionPlain?: string }
+
+/** Every offer on one target company's career page, for the job-board systems with a public API. */
+export async function careersOffers(target: TargetCompany): Promise<JobInput[]> {
+  const api = careersApi(target.careersUrl);
+  if (!api) return [];
+  const board = enc(api.board);
+  const offer = (o: { id: string; title: string; url: string; places: (string | undefined)[]; mode?: WorkMode; description?: string; publishedAt?: string }): JobInput => {
+    const places = [...new Set(o.places.filter((p): p is string => !!p))];
+    const checked = places.map(careersPlace);
+    return {
+      title: o.title,
+      company: target.name,
+      url: o.url,
+      externalId: o.id,
+      source: "careers",
+      location: places.join(", ") || undefined,
+      workMode: o.mode ?? checked.find((c) => c.workMode)?.workMode,
+      abroad: checked.length > 0 && checked.every((c) => c.abroad),
+      seniority: seniorityFrom(o.title),
+      description: o.description?.slice(0, 20_000) || undefined,
+      publishedAt: isoDate(o.publishedAt),
+    };
+  };
+  if (api.system === "greenhouse") {
+    const r = await fetchJson<{ jobs: GreenhouseJob[] }>(`https://boards-api.greenhouse.io/v1/boards/${board}/jobs?content=true`);
+    return r.jobs.map((j) =>
+      offer({ id: String(j.id), title: j.title, url: j.absolute_url, places: [j.location?.name], description: j.content && htmlToText(decodeEntities(j.content)), publishedAt: j.first_published ?? j.updated_at }),
+    );
+  }
+  if (api.system === "lever") {
+    const r = await fetchJson<LeverJob[]>(`https://api.lever.co/v0/postings/${board}?mode=json`);
+    return r.map((j) =>
+      offer({
+        id: j.id,
+        title: j.text,
+        url: j.hostedUrl,
+        places: j.categories?.allLocations?.length ? j.categories.allLocations : [j.categories?.location],
+        mode: workModeFrom(j.workplaceType),
+        description: j.descriptionPlain,
+        publishedAt: j.createdAt ? new Date(j.createdAt).toISOString() : undefined,
+      }),
+    );
+  }
+  const r = await fetchJson<{ jobs: AshbyJob[] }>(`https://api.ashbyhq.com/posting-api/job-board/${board}`);
+  return r.jobs.map((j) =>
+    offer({ id: j.id, title: j.title, url: j.jobUrl, places: [j.location, ...(j.secondaryLocations ?? []).map((l) => l.location)], mode: j.isRemote ? "remote" : undefined, description: j.descriptionPlain, publishedAt: j.publishedAt }),
+  );
+}
+
+const careers: Source = {
+  id: "careers",
+  once: true,
+  async search(_keyword, { profile, warn }) {
+    const out: JobInput[] = [];
+    for (const t of (profile.targetCompanies ?? []).filter((t) => careersApi(t.careersUrl))) {
+      try {
+        out.push(...(await careersOffers(t)));
+      } catch (e) {
+        warn?.(`${t.name}: ${(e as Error).message}`);
+      }
+    }
+    return out;
+  },
+  details: (job) => pageDescription(job.url),
+};
+
 /**
  * Portals the scanner searches itself. Pracuj.pl, theprotocol.it and OLX block automated requests, so their
  * offers come in through Claude (add_jobs): from screenshots, pasted text or saved e-mail alerts the user sends.
  */
-export const SOURCE_IMPL: Partial<Record<SourceId, Source>> = { justjoin, nofluff, bulldogjob, linkedin, remotive, himalayas };
+export const SOURCE_IMPL: Partial<Record<SourceId, Source>> = { justjoin, nofluff, bulldogjob, linkedin, remotive, himalayas, careers };
 
 /**
  * Where to look for an offer known only from a screenshot (no link visible): the portal's search for its title and

@@ -206,23 +206,28 @@ const GROUP_DOT: Record<Status, string> = {
 
 /** What the row should say next: the planned step, or what needs attention, or where it stands. */
 function rowStep(job: Job, now: number): { text: string; tone: "info" | "warn" | "calm" } {
+  const today = new Date(now).toISOString().slice(0, 10);
+  if (job.status === "interview" && job.nextStep?.date && job.nextStep.date < today) {
+    return followUpState(job, now)?.due ? { text: "Cisza po rozmowie · zapytaj o decyzję", tone: "warn" } : { text: "Po rozmowie · zapisz, jak poszło", tone: "warn" };
+  }
   if (job.nextStep) {
     const d = job.nextStep.date;
-    return { text: `${job.nextStep.text}${d ? ` · ${d.slice(8, 10)}.${d.slice(5, 7)}` : ""}`, tone: d && d <= new Date(now).toISOString().slice(0, 10) ? "warn" : "info" };
+    return { text: `${job.nextStep.text}${d ? ` · ${d.slice(8, 10)}.${d.slice(5, 7)}${job.nextStep.time ? ` ${job.nextStep.time}` : ""}` : ""}`, tone: d && d <= today ? "warn" : "info" };
   }
   const fu = followUpState(job, now);
   if (fu?.due) return { text: `Brak odpowiedzi ${fu.quietDays} dni · wyślij follow-up`, tone: "warn" };
   if (fu?.giveUp) return { text: `Cisza mimo ${fu.count} przypomnień · rozważ zamknięcie`, tone: "warn" };
   if (job.expiresAt && (job.status === "interesting" || job.status === "applying")) {
     const left = Math.ceil((Date.parse(job.expiresAt) - now) / 86_400_000);
-    if (left >= 0 && left <= 3) return { text: `Wygasa za ${left} d`, tone: "warn" };
+    if (Date.parse(job.expiresAt) < now) return { text: "Wygasła · sprawdź albo zamknij", tone: "warn" };
+    if (left <= 3) return { text: `Wygasa za ${left} d`, tone: "warn" };
   }
   if (job.status === "closed") return { text: job.closedReason ? CLOSED_LABEL[job.closedReason] : "Zamknięte", tone: "calm" };
   if (job.status === "interview") return { text: "Rozmowy w toku · przygotuj się", tone: "info" };
   if (job.status === "offer") return { text: "Masz ofertę · negocjuj", tone: "info" };
   if (job.status === "applied") return { text: "Czekasz na odpowiedź", tone: "calm" };
   const docs = job.documents && (job.documents.cv || job.documents.letter);
-  return { text: docs ? "Dokumenty gotowe · wyślij aplikację" : "Poproś Claude o CV i list", tone: "calm" };
+  return { text: docs ? "Dokumenty gotowe · wyślij aplikację" : "Poproś Claude o pakiet", tone: "calm" };
 }
 
 function StageList({ jobs, stages, openId, onOpen, pay }: { jobs: Job[]; stages: Status[]; openId?: string; onOpen: (id: string) => void; pay: B2bSettings }) {

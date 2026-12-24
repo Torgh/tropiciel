@@ -1,9 +1,9 @@
-import { filterReason, jobKey, stackMatch } from "../jobs";
+import { careersApi, filterReason, fold, jobKey, reasonGroup, stackMatch, TITLE_MISMATCH } from "../jobs";
 import { FALLBACK_RATES, normalizeSalary } from "../salary";
-import { SCANNABLE, type Db, type Job, type JobInput, type Profile, type ScanRecord, type ScanSourceResult, type SourceId } from "../types";
+import { SCANNABLE, type Db, type Job, type JobInput, type Profile, type ScanRecord, type ScanSourceResult, type SkippedOffer, type SourceId } from "../types";
 import { fetchJson } from "./http";
 import { isSearchLink, SOURCE_IMPL } from "./sources";
-import { newId, readDb, readProfile, updateDb } from "./store";
+import { newId, readDb, readProfile, readSkipped, updateDb, writeSkipped } from "./store";
 
 let ratesCache: { day: string; rates: Record<string, number> } | undefined;
 
@@ -31,8 +31,18 @@ function earliest(...dates: (string | undefined)[]): string | undefined {
 export interface IngestResult {
   added: Job[];
   merged: number;
-  skipped: { title: string; company: string; reason: string }[];
+  skipped: { title: string; company: string; reason: string; offer: JobInput }[];
 }
+
+const REAPPLY_DAYS = 90;
+
+/** An application closed long ago: the same role published again is a new chance, on a new card. */
+const canReapply = (job: Job, now: number) =>
+  job.status === "closed" && !!job.appliedAt && job.closedReason !== "accepted" && now - Date.parse(job.statusChangedAt) > REAPPLY_DAYS * 86_400_000;
+
+/** A card closed as expired (never applied to) comes back when the portal publishes the offer again. */
+const isRepublished = (job: Job, input: JobInput) =>
+  job.status === "closed" && job.closedReason === "expired" && !job.appliedAt && !!input.publishedAt && Date.parse(input.publishedAt) > Date.parse(job.statusChangedAt);
 
 /**
  * Puts offers on the board: new ones go to "Nowe", ones already there (from another portal or an
@@ -47,7 +57,9 @@ export function ingest(db: Db, inputs: JobInput[], profile: Profile, rates: Reco
   for (const input of inputs) {
     if (!input.title || !input.company || !input.url) continue;
     const key = jobKey(input.title, input.company);
-    const existing = byUrl.get(input.url) ?? byKey.get(key);
+    const known = byUrl.get(input.url) ?? byKey.get(key);
+    const previous = known && canReapply(known, Date.parse(now)) ? known : undefined;
+    const existing = previous ? undefined : known;
     const salaries = (input.salaries ?? []).map((s) => normalizeSalary(s, rates));
     if (existing) {
       // A card added from a screenshot links to a search until the real offer link arrives.
@@ -82,12 +94,21 @@ export function ingest(db: Db, inputs: JobInput[], profile: Profile, rates: Reco
       const first = earliest(existing.firstPublishedAt, input.firstPublishedAt, input.publishedAt);
       if (first) existing.firstPublishedAt = first;
       existing.updatedAt = now;
+      if (isRepublished(existing, input)) {
+        existing.status = "new";
+        existing.statusChangedAt = now;
+        delete existing.closedReason;
+        existing.expiresAt = input.expiresAt;
+        existing.events = [...(existing.events ?? []), { at: now, kind: "status", text: "Wygasła → Nowe (wystawiona ponownie)", by: "app" }];
+        res.added.push(existing);
+        continue;
+      }
       res.merged++;
       continue;
     }
     const reason = opts.force ? undefined : filterReason({ ...input, salaries }, profile, { keywords: opts.keywords });
     if (reason) {
-      res.skipped.push({ title: input.title, company: input.company, reason });
+      res.skipped.push({ title: input.title, company: input.company, reason, offer: input });
       continue;
     }
     const skills = [...new Set(input.skills ?? [])];
@@ -118,6 +139,8 @@ export function ingest(db: Db, inputs: JobInput[], profile: Profile, rates: Reco
       updatedAt: now,
       status: "new",
       statusChangedAt: now,
+      previousId: previous?.id,
+      events: previous && [{ at: now, kind: "note", text: `Ta rola była już na tablicy: aplikacja z ${previous.appliedAt}. Teraz jest wystawiona ponownie.`, by: "app" }],
       stackMatch: stackMatch(skills, profile),
     };
     db.jobs[job.id] = job;
@@ -137,53 +160,122 @@ export interface ScanOptions {
 
 export interface ScanResult extends ScanRecord {
   newJobs: Job[];
+  /** Distinct roles the filters turned away. */
   skipped: number;
+  /** How many by reason ("umowa B2B": 9), the most common first. */
+  reasons: { reason: string; count: number }[];
 }
 
-/** Searches every enabled portal for every keyword, then adds what is new since the last scan. */
+function countReasons(skipped: IngestResult["skipped"]): ScanResult["reasons"] {
+  const groups = new Map<string, Set<string>>();
+  for (const s of skipped) {
+    const g = reasonGroup(s.reason);
+    groups.set(g, (groups.get(g) ?? new Set()).add(jobKey(s.title, s.company)));
+  }
+  return [...groups].map(([reason, keys]) => ({ reason, count: keys.size })).sort((a, b) => b.count - a.count);
+}
+
+const DAY = 86_400_000;
+const cursorKey = (source: SourceId, keyword: string) => `${source}|${fold(keyword)}`;
+
+/** Where one search starts: its own last success (with a day of overlap), or two weeks back the first time. */
+export function searchSince(cursors: Db["scanCursors"], source: SourceId, keyword: string, now: number, days?: number): Date {
+  if (days) return new Date(now - days * DAY);
+  const last = cursors?.[cursorKey(source, keyword)];
+  // Portals publish with a delay and re-dated offers are merged anyway, hence the overlap.
+  return new Date(last ? Date.parse(last) - DAY : now - 14 * DAY);
+}
+
+const SKIPPED_DAYS = 30;
+const SKIPPED_MAX = 600;
+
+/** The filtered-out offers after a scan: one per role, the newest reason, the merely off-topic titles last. */
+export function mergeSkipped(old: SkippedOffer[], fresh: IngestResult["skipped"], onBoard: Set<string>, now: number): SkippedOffer[] {
+  const at = new Date(now).toISOString();
+  const byKey = new Map(old.filter((s) => now - Date.parse(s.at) < SKIPPED_DAYS * DAY).map((s) => [s.key, s]));
+  for (const s of fresh) {
+    const key = jobKey(s.title, s.company);
+    const { description: _long, ...offer } = s.offer;
+    byKey.set(key, { key, reason: s.reason, at, offer });
+  }
+  return [...byKey.values()]
+    .filter((s) => !onBoard.has(s.key))
+    .sort((a, b) => Number(a.reason === TITLE_MISMATCH) - Number(b.reason === TITLE_MISMATCH) || b.at.localeCompare(a.at))
+    .slice(0, SKIPPED_MAX);
+}
+
+/** Puts offers the filters turned away on the board after all. */
+export async function restoreSkipped(keys: string[]): Promise<Job[]> {
+  const profile = readProfile();
+  const rates = await plnRates();
+  return updateDb((db) => {
+    const all = readSkipped();
+    const picked = all.filter((s) => keys.includes(s.key));
+    const r = ingest(db, picked.map((s) => s.offer), profile, rates, { force: true });
+    writeSkipped(all.filter((s) => !keys.includes(s.key)));
+    return r.added;
+  });
+}
+
+/** Searches every enabled portal for every keyword, then adds what is new since that search last succeeded. */
 export async function scan(opts: ScanOptions = {}): Promise<ScanResult> {
   const profile = readProfile();
   const keywords = opts.keywords?.length ? opts.keywords : profile.keywords;
   if (!keywords.length) throw new Error("Brak fraz do wyszukania: dodaj je w Ustawieniach (np. „java”, „kotlin”).");
-  const last = readDb().scans.at(-1);
-  // A day of overlap with the last scan: portals publish with a delay and re-dated offers are merged anyway.
-  const since = opts.days
-    ? new Date(Date.now() - opts.days * 86_400_000)
-    : last
-      ? new Date(Date.parse(last.at) - 86_400_000)
-      : new Date(Date.now() - 14 * 86_400_000);
-  const sources = (opts.sources ?? SCANNABLE).filter((s) => profile.sources[s] && SOURCE_IMPL[s]);
+  const started = Date.now();
+  const cursors = readDb().scanCursors;
+  const sources = (opts.sources ?? SCANNABLE)
+    .filter((s) => profile.sources[s] && SOURCE_IMPL[s])
+    .filter((s) => s !== "careers" || profile.targetCompanies?.some((t) => careersApi(t.careersUrl)));
+  if (!sources.length) throw new Error("Żaden z wybranych portali nie jest skanowany automatycznie (albo jest wyłączony w Ustawieniach).");
   const rates = await plnRates();
 
   const perSource = await Promise.all(
     sources.map(async (id) => {
       const found: JobInput[] = [];
       const errors: string[] = [];
-      for (const kw of keywords) {
+      const done: { key: string; since: Date }[] = [];
+      const impl = SOURCE_IMPL[id]!;
+      const warn = (m: string) => void errors.push(m);
+      for (const kw of impl.once ? ["*"] : keywords) {
+        const since = searchSince(cursors, id, kw, started, opts.days);
         try {
-          found.push(...(await SOURCE_IMPL[id]!.search(kw, { since, profile })));
+          found.push(...(await impl.search(kw, { since, profile, warn })));
+          done.push({ key: cursorKey(id, kw), since });
         } catch (e) {
           errors.push(`${kw}: ${(e as Error).message}`);
           if (/HTTP 429/.test((e as Error).message)) break;
         }
       }
-      return { id, found, error: errors.join("; ") || undefined };
+      return { id, found, done, error: errors.join("; ") || undefined };
     }),
   );
 
   return updateDb((db) => {
     const results: ScanSourceResult[] = [];
     const newJobs: Job[] = [];
-    let skipped = 0;
+    const skipped: IngestResult["skipped"] = [];
     for (const s of perSource) {
       const r = ingest(db, s.found, profile, rates, { keywords });
       newJobs.push(...r.added);
-      skipped += r.skipped.length;
+      // A career page lists every job of the company: its other trades are not worth reviewing.
+      skipped.push(...(s.id === "careers" ? r.skipped.filter((x) => x.reason !== TITLE_MISMATCH) : r.skipped));
+      // Only a search that succeeded moves its own starting point, and never over a gap it did not cover.
+      for (const { key, since } of s.done) {
+        const last = db.scanCursors?.[key];
+        if (!last || since.getTime() <= Date.parse(last)) db.scanCursors = { ...db.scanCursors, [key]: new Date(started).toISOString() };
+      }
       results.push({ source: s.id, found: s.found.length, added: r.added.length, error: s.error });
     }
+    // Offers turned away earlier get another chance: the filters may have changed since.
+    const old = readSkipped();
+    const again = ingest(db, old.filter((o) => sources.includes(o.offer.source)).map((o) => o.offer), profile, rates, { keywords: profile.keywords });
+    newJobs.push(...again.added);
+    writeSkipped(mergeSkipped(old, skipped, new Set(Object.values(db.jobs).map((j) => j.key)), started));
+    const since = new Date(Math.min(started, ...perSource.flatMap((s) => s.done.map((d) => d.since.getTime()))));
     const record: ScanRecord = { at: new Date().toISOString(), since: since.toISOString(), results, added: newJobs.length };
     db.scans = [...db.scans, record].slice(-50);
-    return { ...record, newJobs, skipped };
+    return { ...record, newJobs, skipped: new Set(skipped.map((s) => jobKey(s.title, s.company))).size, reasons: countReasons(skipped) };
   });
 }
 

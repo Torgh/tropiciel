@@ -178,6 +178,10 @@ input[type="text"],
 input[type="search"],
 input[type="number"],
 input[type="date"],
+input[type="time"],
+input[type="email"],
+input[type="tel"],
+input[type="url"],
 select,
 textarea {
   background: var(--surface);
@@ -2360,4 +2364,36 @@ a.rating:hover {
   .stage-when {
     display: none;
   }
+}
+
+.contact {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+}
+.toast-why {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.skipped-groups {
+  align-items: center;
+  margin-bottom: 12px;
+}
+.task-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.task-title .offer-title {
+  font-size: inherit;
+}
+.panel.tasks .section-head {
+  align-items: center;
+  padding: 0 20px 8px 0;
+}
+.panel.tasks .section-head h2 {
+  font-size: 12px;
+  letter-spacing: 0.07em;
 }

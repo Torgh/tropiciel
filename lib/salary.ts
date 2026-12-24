@@ -88,5 +88,10 @@ export function parseSalaryText(text: string, contractHint?: Contract): Salary |
   const currency = /€|eur/.test(t) ? "EUR" : /\$|usd/.test(t) ? "USD" : /£|gbp/.test(t) ? "GBP" : "PLN";
   const gross = /brutto|gross/.test(t) ? true : /netto|net\b/.test(t) ? false : undefined;
   const contract: Contract | undefined = /vat|b2b/.test(t) ? "b2b" : contractHint;
+  // One number with "od" / "from" is only the bottom of the range, with "do" / "up to" only the top.
+  if (nums.length === 1) {
+    if (/(^|[^\p{L}])(od|from)\s*[€$£]?\s*\d/u.test(t)) return { min: nums[0], currency, period, gross, contract };
+    if (/(^|[^\p{L}])(do|up to)\s*[€$£]?\s*\d/u.test(t)) return { max: nums[0], currency, period, gross, contract };
+  }
   return { min: nums[0], max: nums[1] ?? nums[0], currency, period, gross, contract };
 }

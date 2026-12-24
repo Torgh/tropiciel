@@ -1,6 +1,6 @@
 import { followUpState, MAX_FOLLOW_UPS } from "./followup";
 import { bestMonthly } from "./salary";
-import { ABROAD, type CompanyInfo, type Job, type JobInput, type Profile, type Seniority, type Status, type WorkMode } from "./types";
+import { ABROAD, type CompanyInfo, type TargetCompany, type Job, type JobInput, type Profile, type Seniority, type Status, type WorkMode } from "./types";
 
 /** Lowercase, no Polish diacritics, no punctuation. */
 export function fold(s: string): string {
@@ -30,7 +30,7 @@ export function seniorityFrom(text: string | undefined): Seniority | undefined {
   if (!text) return undefined;
   const t = fold(text);
   if (/\b(intern|stazysta|staz|praktykant|trainee)\b/.test(t)) return "intern";
-  if (/\b(lead|principal|staff|architect|head|expert|ekspert|kierownik|manager|c level)\b/.test(t)) return "lead";
+  if (/\b(lead|principal|staff|architect|head|expert|ekspert|kierownik|manager|menedzer|director|dyrektor|vp|vice president|c level)\b/.test(t)) return "lead";
   if (/\b(senior|starszy|sr)\b/.test(t)) return "senior";
   if (/\b(junior|mlodszy|jr|entry)\b/.test(t)) return "junior";
   if (/\b(mid|regular|specjalista)\b/.test(t)) return "mid";
@@ -83,7 +83,39 @@ export function matchesKeywords(input: Pick<JobInput, "title" | "skills" | "nice
   if (!phrases.length) return true;
   const title = words(input.title);
   const tags = [...(input.skills ?? []), ...(input.niceSkills ?? [])].map((t) => words(t).join(" "));
-  return phrases.some((p) => inOrder(title, p) || tags.includes(p.join(" ")));
+  if (phrases.some((p) => inOrder(title, p) || tags.includes(p.join(" ")))) return true;
+  // The same engineering-leadership role under another name: "VP of Engineering", "Kierownik zespołu programistów".
+  const levels = new Set(keywords.map(leadershipLevel).filter(Boolean));
+  const level = levels.size ? leadershipLevel(input.title) : undefined;
+  return !!level && levels.has(level);
+}
+
+const ENG = "(?:engineering|development|r d|research and development)";
+const ENG_MOD = "(?:(?:software|platform|technology|tech|it) )*";
+const TEAM_MANAGER = new RegExp(
+  [
+    `\\b${ENG} (?:team )?manager\\b`,
+    `\\b${ENG} team (?:leader|lead)\\b`,
+    `\\bmanager (?:of )?${ENG_MOD}${ENG}\\b`,
+    "\\bmanager (?:of )?product engineering\\b",
+    "\\b(?:kierownik|menedzer) (?:zespolu |dzialu )?(?:programistow|rozwoju oprogramowania|inzynierii|r d)\\b",
+  ].join("|"),
+);
+const HEAD_OF = new RegExp(
+  [
+    `\\b(?:head|vp|vice president|director|dyrektor) (?:of )?${ENG_MOD}${ENG}\\b`,
+    `\\b${ENG} director\\b`,
+    "\\bdyrektor (?:dzialu |ds )?(?:rozwoju oprogramowania|inzynierii|r d)\\b",
+  ].join("|"),
+);
+
+/** Whether a phrase or a title names a manager of engineers, or the head of engineering. */
+function leadershipLevel(text: string): "manager" | "head" | undefined {
+  const t = fold(text);
+  // "Business Development" and "Product Development" are other trades.
+  if (/\b(business|product|corporate|sales|talent) development\b/.test(t)) return undefined;
+  if (HEAD_OF.test(t)) return "head";
+  return TEAM_MANAGER.test(t) ? "manager" : undefined;
 }
 
 /** Words that may sit inside a phrase in a title: "Head of Software Engineering" is a "head of engineering". */
@@ -105,13 +137,18 @@ function inOrder(title: string[], phrase: string[]): boolean {
   return false;
 }
 
+export const TITLE_MISMATCH = "tytuł nie pasuje do fraz";
+
+/** "lokalizacja Kraków (hybrid)" and "lokalizacja Warszawa (hybrid)" are one kind of reason. */
+export const reasonGroup = (reason: string) => reason.replace(/^(lokalizacja|poza Polską) .*$/, "$1");
+
 /**
  * Why an offer should not even reach the board, or undefined to keep it. `keywords` (the scan's phrases) also
  * checks that the offer is really about them; offers added by hand or from e-mail alerts skip that check.
  */
 export function filterReason(input: JobInput, profile: Profile, opts: { keywords?: string[] } = {}): string | undefined {
   const title = fold(input.title);
-  if (opts.keywords && !matchesKeywords(input, opts.keywords)) return "tytuł nie pasuje do fraz";
+  if (opts.keywords && !matchesKeywords(input, opts.keywords)) return TITLE_MISMATCH;
   if (input.abroad && !ABROAD.includes(input.source)) return `poza Polską (${input.location ?? "?"})`;
   for (const word of profile.excludeKeywords) {
     const w = fold(word);
@@ -141,7 +178,8 @@ export function filterReason(input: JobInput, profile: Profile, opts: { keywords
   }
   if (profile.minMonthlyPln && input.salaries?.length) {
     const best = bestMonthly(input.salaries);
-    const top = best?.max ?? best?.min;
+    // "od 15 000" says nothing about the top of the range: such an offer stays.
+    const top = best?.max;
     if (top && top < profile.minMonthlyPln * 0.9) return "widełki poniżej oczekiwań";
   }
   return undefined;
@@ -153,7 +191,7 @@ export function isStale(job: Job, days: number, now = Date.now()): boolean {
 
 export interface Todo {
   jobId: string;
-  kind: "follow_up" | "next_step" | "expiring" | "outdated_fit" | "research" | "interview_prep";
+  kind: "follow_up" | "next_step" | "expiring" | "stuck" | "debrief" | "outdated_fit" | "research" | "interview_prep";
   text: string;
   /** The same without the offer's name, for lists that show the offer beside it. */
   short: string;
@@ -161,6 +199,9 @@ export interface Todo {
 }
 
 export const ACTIVE: Status[] = ["interesting", "applying", "applied", "interview", "offer"];
+
+/** Days a picked offer may wait before the board asks about it. */
+const STUCK_DAYS: Partial<Record<Status, number>> = { interesting: 3, applying: 2 };
 
 /** Research older than this is offered again. */
 const RESEARCH_DAYS = 60;
@@ -179,7 +220,12 @@ export function todos(jobs: Job[], cvHash: string | undefined, now = Date.now(),
   const today = new Date(now).toISOString().slice(0, 10);
   for (const j of jobs) {
     const who = `${j.title} @ ${j.company}`;
-    if (j.nextStep?.date && j.nextStep.date <= today && ACTIVE.includes(j.status)) {
+    // The day after an interview its card asks how it went, instead of repeating the old date.
+    const interviewed = j.status === "interview" && !!j.nextStep?.date && j.nextStep.date < today;
+    if (interviewed) {
+      const short = "Po rozmowie: zapisz, jak poszło, podziękuj i ustal następny krok";
+      out.push({ jobId: j.id, kind: "debrief", text: `${short} (${who})`, short, date: j.nextStep!.date });
+    } else if (j.nextStep?.date && j.nextStep.date <= today && ACTIVE.includes(j.status)) {
       out.push({ jobId: j.id, kind: "next_step", text: `${j.nextStep.text} – ${who}`, short: j.nextStep.text, date: j.nextStep.date });
     }
     const fu = followUpState(j, now);
@@ -191,14 +237,22 @@ export function todos(jobs: Job[], cvHash: string | undefined, now = Date.now(),
       const short = `Cisza mimo ${MAX_FOLLOW_UPS} przypomnień – rozważ zamknięcie`;
       out.push({ jobId: j.id, kind: "follow_up", text: `${short}: ${who}`, short });
     }
-    if (j.status === "interview" && !j.documents?.prep) {
+    if (j.status === "interview" && !interviewed && !j.documents?.prep) {
       out.push({ jobId: j.id, kind: "interview_prep", text: `Przygotuj się do rozmowy: ${who}`, short: "Przygotuj się do rozmowy", date: j.nextStep?.date });
     }
-    if ((j.status === "interesting" || j.status === "applying") && j.expiresAt) {
-      const left = (Date.parse(j.expiresAt) - now) / 86_400_000;
-      if (left >= 0 && left <= 3) {
+    if (j.status === "interesting" || j.status === "applying") {
+      const expires = j.expiresAt?.slice(0, 10);
+      const left = j.expiresAt ? (Date.parse(j.expiresAt) - now) / 86_400_000 : Infinity;
+      const waits = Math.floor((now - Date.parse(j.statusChangedAt)) / 86_400_000);
+      if (left < 0) {
+        const short = "Oferta wygasła: sprawdź, czy jest aktualna, albo ją zamknij";
+        out.push({ jobId: j.id, kind: "expiring", text: `${short} (${who})`, short, date: expires });
+      } else if (left > 3 && waits >= STUCK_DAYS[j.status]!) {
+        const short = j.status === "applying" ? `Aplikacja zaczęta ${waits} dni temu: dokończ ją i wyślij` : `Czeka od ${waits} dni: aplikuj albo odrzuć`;
+        out.push({ jobId: j.id, kind: "stuck", text: `${short} (${who})`, short });
+      } else if (left <= 3) {
         const short = `Oferta wygasa za ${Math.ceil(left)} dni`;
-        out.push({ jobId: j.id, kind: "expiring", text: `${short}: ${who}`, short, date: j.expiresAt.slice(0, 10) });
+        out.push({ jobId: j.id, kind: "expiring", text: `${short}: ${who}`, short, date: expires });
       }
     }
     const ck = companyKey(j.company);
@@ -214,6 +268,69 @@ export function todos(jobs: Job[], cvHash: string | undefined, now = Date.now(),
     }
   }
   return out.sort((a, b) => (a.date ?? "9").localeCompare(b.date ?? "9"));
+}
+
+export interface QueueItem {
+  jobId: string;
+  /** Tailored CV saved. */
+  ready: boolean;
+  /** Why it is worth sending today, most pressing first. */
+  why: string[];
+}
+
+/** How many applications the board proposes for one day. */
+export const QUEUE_SIZE = 5;
+
+/** "Wyślij dziś": the picked offers most worth an application now – expiring, started, prepared, best rated. */
+export function sendQueue(jobs: Job[], now = Date.now(), limit = QUEUE_SIZE): QueueItem[] {
+  return jobs
+    .filter((j) => j.status === "interesting" || j.status === "applying")
+    .map((job) => {
+      const left = job.expiresAt ? (Date.parse(job.expiresAt) - now) / 86_400_000 : undefined;
+      const age = (now - Date.parse(job.firstPublishedAt ?? job.publishedAt ?? job.foundAt)) / 86_400_000;
+      const ready = !!job.documents?.cv;
+      const why: string[] = [];
+      let points = job.fit?.score ?? job.stackMatch ?? 40;
+      if (left != null && left <= 3) {
+        points += 40;
+        why.push(left < 1 ? "wygasa dziś" : `wygasa za ${Math.ceil(left)} dni`);
+      }
+      if (ready) {
+        points += 25;
+        why.push("CV gotowe");
+      }
+      if (job.status === "applying") points += 15;
+      if (job.starred) points += 10;
+      if (age <= 3) {
+        points += 10;
+        why.push("świeża oferta");
+      }
+      if (job.fit) why.push(`ocena ${job.fit.score}`);
+      return { job, points, ready, why, left };
+    })
+    // A weak match is not worth a day's slot unless the user started it, and an expired offer cannot be answered.
+    .filter((x) => (x.left == null || x.left >= 0) && (x.job.status === "applying" || x.job.starred || !x.job.fit || x.job.fit.score >= 45))
+    .sort((a, b) => b.points - a.points || a.job.id.localeCompare(b.job.id))
+    .slice(0, limit)
+    .map(({ job, ready, why }) => ({ jobId: job.id, ready, why }));
+}
+
+/** Career pages the scan reads itself (public job-board APIs meant for it). */
+export function careersApi(url: string | undefined): { system: "greenhouse" | "lever" | "ashby"; board: string } | undefined {
+  const m = (re: RegExp) => url?.match(re)?.[1];
+  const gh = m(/(?:job-boards|boards)(?:\.eu)?\.greenhouse\.io\/(?:embed\/job_board\?for=)?([\w-]+)/i);
+  if (gh) return { system: "greenhouse", board: gh };
+  const lever = m(/jobs\.lever\.co\/([\w.-]+)/i);
+  if (lever) return { system: "lever", board: lever };
+  const ashby = m(/jobs\.ashbyhq\.com\/([\w.%-]+)/i);
+  return ashby ? { system: "ashby", board: decodeURIComponent(ashby) } : undefined;
+}
+
+const TARGET_CHECK_DAYS = 7;
+
+/** Target companies whose career page the scan cannot read and nobody looked at for a week. */
+export function targetsToCheck(targets: TargetCompany[] | undefined, now = Date.now()): TargetCompany[] {
+  return (targets ?? []).filter((t) => !careersApi(t.careersUrl) && (!t.checkedAt || now - Date.parse(t.checkedAt) >= TARGET_CHECK_DAYS * 86_400_000));
 }
 
 /** Board order inside a column: Claude's score, then the stack match, then the newest. */
@@ -253,7 +370,7 @@ export function staleness(job: Pick<Job, "firstPublishedAt" | "publishedAt" | "f
 }
 
 /** Portals Tropiciel searches itself by phrase: only their offers are checked against the phrases again. */
-const PHRASE_SEARCHED = new Set(["justjoin", "nofluff", "bulldogjob", "remotive", "himalayas"]);
+const PHRASE_SEARCHED = new Set(["justjoin", "nofluff", "bulldogjob", "remotive", "himalayas", "careers"]);
 
 /**
  * New offers the current filters would not let in (e.g. after the filters got stricter): untouched scan results

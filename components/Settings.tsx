@@ -11,6 +11,7 @@ import {
   type Contract,
   type Profile,
   type Seniority,
+  type TargetCompany,
   type WorkMode,
 } from "@/lib/types";
 import type { ProfileView } from "@/lib/view";
@@ -28,6 +29,7 @@ interface Form {
   skills: string;
   minMonthlyPln: string;
   about: string;
+  targets: string;
   workModes: WorkMode[];
   seniority: Seniority[];
   contracts: Contract[];
@@ -43,11 +45,24 @@ const toForm = (p: ProfileView): Form => ({
   skills: p.skills.join(", "),
   minMonthlyPln: p.minMonthlyPln ? String(p.minMonthlyPln) : "",
   about: p.about ?? "",
+  targets: (p.targetCompanies ?? []).map((t) => [t.name, t.careersUrl].filter(Boolean).join(" | ")).join("\n"),
   workModes: p.workModes,
   seniority: p.seniority,
   contracts: p.contracts,
   sources: p.sources,
 });
+
+/** "Acme | https://acme.pl/kariera" per line; what is known about a company (note, last check) is kept. */
+function parseTargets(text: string, old: TargetCompany[] = []): TargetCompany[] {
+  const seen = new Map<string, TargetCompany>();
+  for (const line of text.split("\n")) {
+    const [name, url] = line.split("|").map((x) => x.trim());
+    if (!name) continue;
+    const known = old.find((t) => t.name === name);
+    seen.set(name, { ...known, name, careersUrl: /^https?:\/\//i.test(url ?? "") ? url : undefined });
+  }
+  return [...seen.values()];
+}
 
 function toggle<T>(list: T[], v: T): T[] {
   return list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
@@ -94,6 +109,7 @@ export function Settings() {
           seniority: form.seniority,
           contracts: form.contracts,
           sources: form.sources,
+          targetCompanies: parseTargets(form.targets, profile?.targetCompanies),
         }),
       });
       setProfile(p);
@@ -259,6 +275,18 @@ export function Settings() {
           <label className="field">
             <span>Firmy</span>
             <input type="text" value={form.excludeCompanies} onChange={(e) => set("excludeCompanies", e.target.value)} placeholder="Firma X, Firma Y" />
+          </label>
+        </div>
+
+        <div className="panel">
+          <h2>Firmy docelowe</h2>
+          <p className="hint">
+            Firmy, w których chcesz pracować. Strony kariery w systemach Greenhouse, Lever i Ashby (adresy boards.greenhouse.io, jobs.lever.co, jobs.ashbyhq.com) skan czyta
+            sam. O pozostałych ekran Dziś przypomni raz w tygodniu.
+          </p>
+          <label className="field">
+            <span>Jedna firma w wierszu: nazwa | link do strony kariery</span>
+            <textarea rows={5} value={form.targets} onChange={(e) => set("targets", e.target.value)} placeholder={"Firma X | https://jobs.lever.co/firmax\nFirma Y | https://firmay.pl/kariera"} />
           </label>
         </div>
 

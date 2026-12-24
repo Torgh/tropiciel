@@ -1,5 +1,5 @@
 import { fold, matchedSkills, type SkillSource } from "./jobs";
-import { SENIORITIES, SOURCES, type Contract, type Job, type Seniority, type SourceId } from "./types";
+import { CHANNELS, DISMISS_REASONS, SENIORITIES, SOURCES, type Channel, type Contract, type DismissReason, type Job, type Seniority, type SourceId } from "./types";
 
 /** What the collected offers say about the market for the user, over a time window. */
 export interface Insights {
@@ -15,6 +15,8 @@ export interface Insights {
   /** Requirements Claude most often listed as missing in the ratings. */
   gaps: { text: string; count: number }[];
   sources: SourceStats[];
+  /** Why the user turned offers down, the most common first. */
+  dismissed: { reason: DismissReason; count: number }[];
 }
 
 export interface SalaryBand {
@@ -44,6 +46,8 @@ export interface SourceStats {
   /** Moved on from the inbox (interesting or further, not dismissed). */
   picked: number;
   applied: number;
+  /** Sent applications that got any answer. */
+  answered: number;
   interviews: number;
 }
 
@@ -89,7 +93,9 @@ export function computeInsights(jobs: Job[], profile: SkillSource, opts: { days?
       if (!m || (m.min == null && m.max == null)) continue;
       const contract = s.contract === "b2b" ? "b2b" : s.contract === "uop" && s.gross !== false ? "uop" : undefined;
       if (!contract) continue;
-      const mid = m.min != null && m.max != null ? (m.min + m.max) / 2 : (m.min ?? m.max)!;
+      // "od 24 600" has no middle: counting its bottom would pull the median down.
+      if (m.min == null || m.max == null) continue;
+      const mid = (m.min + m.max) / 2;
       for (const lvl of [j.seniority ?? "unknown", "all"]) {
         const k = `${contract}|${lvl}`;
         byKey.set(k, [...(byKey.get(k) ?? []), mid]);
@@ -144,6 +150,7 @@ export function computeInsights(jobs: Job[], profile: SkillSource, opts: { days?
       good: rated.filter((j) => j.fit!.score >= 65).length,
       picked: js.filter((j) => j.status !== "new" && !(j.status === "closed" && j.closedReason === "not_for_me")).length,
       applied: js.filter((j) => APPLIED.has(j.status) || !!j.appliedAt).length,
+      answered: js.filter((j) => wasSent(j) && wasAnswered(j)).length,
       interviews: js.filter((j) => j.status === "interview" || j.status === "offer" || j.events?.some((e) => e.kind === "interview_invite")).length,
     };
   }).filter((s) => s.offers > 0);
@@ -159,6 +166,9 @@ export function computeInsights(jobs: Job[], profile: SkillSource, opts: { days?
     skills,
     gaps,
     sources,
+    dismissed: DISMISS_REASONS.map((reason) => ({ reason, count: inWindow.filter((j) => j.dismissReason === reason).length }))
+      .filter((d) => d.count)
+      .sort((a, b) => b.count - a.count),
   };
 }
 
@@ -175,9 +185,17 @@ export interface Funnel {
   noAnswer: number;
   /** Applications sent per week, the last 8 weeks (week = Monday, YYYY-MM-DD). */
   weekly: { week: string; applied: number }[];
+  /** Results by the way the application went out ("unknown" = not noted). */
+  channels: { channel: Channel | "unknown"; applied: number; answered: number; interviews: number }[];
 }
 
 const ANSWER_KINDS = new Set(["reply", "interview_invite", "task", "rejection", "offer"]);
+
+const reachedInterview = (j: Job) =>
+  j.status === "interview" || j.status === "offer" || !!j.events?.some((e) => e.kind === "interview_invite" || (e.kind === "status" && e.text.endsWith("→ Rozmowy")));
+const firstAnswer = (j: Job) => j.events?.find((e) => ANSWER_KINDS.has(e.kind))?.at;
+const wasSent = (j: Job) => !!j.appliedAt || APPLIED.has(j.status);
+const wasAnswered = (j: Job) => !!firstAnswer(j) || reachedInterview(j) || j.closedReason === "rejected";
 
 function monday(ts: number): string {
   const d = new Date(ts);
@@ -187,12 +205,9 @@ function monday(ts: number): string {
 }
 
 export function computeFunnel(jobs: Job[], now = Date.now()): Funnel {
-  const reachedInterview = (j: Job) =>
-    j.status === "interview" || j.status === "offer" || !!j.events?.some((e) => e.kind === "interview_invite" || (e.kind === "status" && e.text.endsWith("→ Rozmowy")));
   const gotOffer = (j: Job) => j.status === "offer" || j.closedReason === "accepted" || !!j.events?.some((e) => e.kind === "offer");
-  const applied = jobs.filter((j) => !!j.appliedAt || APPLIED.has(j.status));
-  const firstAnswer = (j: Job) => j.events?.find((e) => ANSWER_KINDS.has(e.kind))?.at;
-  const answered = applied.filter((j) => firstAnswer(j) || reachedInterview(j) || j.closedReason === "rejected");
+  const applied = jobs.filter(wasSent);
+  const answered = applied.filter(wasAnswered);
   const picked = jobs.filter((j) => j.status !== "new" && !(j.status === "closed" && j.closedReason === "not_for_me" && !j.appliedAt));
   const interviews = applied.filter(reachedInterview);
   const offers = applied.filter(gotOffer);
@@ -224,6 +239,12 @@ export function computeFunnel(jobs: Job[], now = Date.now()): Funnel {
     medianDaysToAnswer: waits.length ? Math.round(quantile(waits, 0.5)) : undefined,
     noAnswer: applied.filter((j) => j.status === "applied" && !firstAnswer(j) && j.appliedAt && now - Date.parse(`${j.appliedAt}T00:00:00Z`) > 14 * 86_400_000).length,
     weekly,
+    channels: ([...CHANNELS, "unknown"] as const)
+      .map((channel) => {
+        const js = applied.filter((j) => (j.channel ?? "unknown") === channel);
+        return { channel, applied: js.length, answered: js.filter(wasAnswered).length, interviews: js.filter(reachedInterview).length };
+      })
+      .filter((c) => c.applied),
   };
 }
 
@@ -302,6 +323,9 @@ export function negotiation(
       if (offered != null) {
         ask = offered * 1.07;
         reasons.push("Propozycja jest już w górze widełek / rynku – kontroferta ok. 5–10% wyżej to typowy, bezpieczny margines.");
+      } else if (range?.max == null && range?.min != null) {
+        ask = range.min * 1.1;
+        reasons.push(`Firma podaje tylko dolną granicę (od ${fmtK(range.min)}), więc podaj kwotę wyraźnie wyższą.`);
       } else if (range?.max != null) {
         reasons.push("Celuj w górną granicę widełek – firma ją przewidziała w budżecie.");
       }
