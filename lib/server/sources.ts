@@ -528,7 +528,8 @@ export async function offerState(source: SourceId, url: string): Promise<OfferSt
       return { live: job.state === "published" && (!expiresAt || Date.parse(expiresAt) > Date.now()), expiresAt, publishedAt: isoDate(job.publishedAt) };
     }, gone);
   }
-  if (source === "careers" || source === "remotive" || source === "himalayas") return fetchText(url).then(() => undefined, gone);
+  // Himalayas refuses requests for single offers, so it is not asked either.
+  if (source === "careers" || source === "remotive") return fetchText(url).then(() => undefined, gone);
   return undefined;
 }
 
