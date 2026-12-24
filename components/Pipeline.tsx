@@ -4,7 +4,7 @@ import { DndContext, PointerSensor, TouchSensor, useDraggable, useDroppable, use
 import { useEffect, useState } from "react";
 import { followUpState } from "@/lib/followup";
 import { ago } from "@/lib/format";
-import { compareJobs, companyResearch, staleness, type SkillSource } from "@/lib/jobs";
+import { compareJobs, companyResearch, staleness, type SkillSource, techMatch } from "@/lib/jobs";
 import { bestOnHand, formatOnHand, type B2bSettings } from "@/lib/pay";
 import { formatSalary } from "@/lib/salary";
 import { CLOSED_LABEL, STATUS_LABEL, WORK_MODE_LABEL, type CompanyInfo, type Job, type Status } from "@/lib/types";
@@ -165,7 +165,7 @@ function Card({ job, selected, onOpen, researched }: { job: Job; selected: boole
           </div>
           <div className="muted small">{job.company}</div>
         </div>
-        <ScoreRing fit={job.fit} stack={job.stackMatch} size={34} />
+        <ScoreRing fit={job.fit} stack={techMatch(job)} size={34} />
       </div>
       <div className="card-meta small">
         {job.salaries[0] && <span className="row-salary">{formatSalary({ ...job.salaries[0], monthlyPln: undefined })}</span>}
@@ -260,7 +260,7 @@ function StageList({ jobs, stages, openId, onOpen, pay }: { jobs: Job[]; stages:
                     {place && ` · ${place}`}
                   </span>
                 </span>
-                <ScoreRing fit={j.fit} stack={j.stackMatch} size={34} />
+                <ScoreRing fit={j.fit} stack={techMatch(j)} size={34} />
                 <span className="stage-net">{net != null ? formatOnHand({ max: net }).replace(" na rękę", "") : "—"}</span>
                 <span className={`stage-step ${step.tone}`}>{step.text}</span>
                 <span className="stage-when muted small">{j.appliedAt ? `wysłano ${ago(j.appliedAt + "T12:00:00Z")}` : ago(j.statusChangedAt)}</span>

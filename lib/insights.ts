@@ -187,6 +187,8 @@ export interface Funnel {
   weekly: { week: string; applied: number }[];
   /** Results by the way the application went out ("unknown" = not noted). */
   channels: { channel: Channel | "unknown"; applied: number; answered: number; interviews: number }[];
+  /** Results by the version of the CV that was sent. */
+  cvs: { variant: string; applied: number; answered: number; interviews: number }[];
 }
 
 const ANSWER_KINDS = new Set(["reply", "interview_invite", "task", "rejection", "offer"]);
@@ -245,6 +247,9 @@ export function computeFunnel(jobs: Job[], now = Date.now()): Funnel {
         return { channel, applied: js.length, answered: js.filter(wasAnswered).length, interviews: js.filter(reachedInterview).length };
       })
       .filter((c) => c.applied),
+    cvs: [...Map.groupBy(applied, (j) => (j.sent?.documents.cv ? (j.sent.documents.cv.variant ?? "Dopasowane do oferty") : "Bez dopasowanego CV"))]
+      .map(([variant, js]) => ({ variant, applied: js.length, answered: js.filter(wasAnswered).length, interviews: js.filter(reachedInterview).length }))
+      .sort((a, b) => b.applied - a.applied),
   };
 }
 

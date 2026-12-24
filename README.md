@@ -108,7 +108,12 @@ powershell -ExecutionPolicy Bypass -File scripts\windows\install.ps1            
 powershell -ExecutionPolicy Bypass -File scripts\windows\install.ps1 -Remove    # wyłączenie
 ```
 
-Bez uprawnień administratora. Logi są w `%LOCALAPPDATA%\Tropiciel`. Nowe oferty ocenia Claude przy najbliższym „co nowego?”.
+Bez uprawnień administratora. Logi są w `%LOCALAPPDATA%\Tropiciel`. Rano po kolei: skan, sprawdzenie, czy oferty wciąż są
+na portalach, a po włączeniu w **Ustawienia → Rytm pracy** także ocena nowych ofert przez Claude i pakiety dla najlepszych
+(domyślnie do 3 dziennie). Na koniec powiadomienie Windows z planem na dziś.
+
+Claude działa wtedy bez Twojego udziału, zużywa limit Twojego Claude Code i ma dostęp tylko do czterech narzędzi: czytanie
+profilu i oferty, zapis oceny i pakietu. Niczego nie wysyła, nie przegląda internetu i nie przenosi nowych ofert ze Skrzynki.
 
 ## Skąd biorą się oferty
 
@@ -161,9 +166,13 @@ jako nieaktualne.
   newsy (zwolnienia, finansowanie) i opinie pracowników (GoWork.pl, Glassdoor, Reddit, 4programmers). Wynik –
   oceny z linkami, plusy, minusy i rzeczy do dopytania – jest w zakładce **Firma** każdej oferty tej firmy.
   Research starszy niż 60 dni jest proponowany ponownie.
-- **Pakiet aplikacyjny** – „przygotuj pakiet do oferty <id>” (albo do kilku naraz): CV, list i odpowiedzi do
-  formularza w jednym kroku, z listą braków i pól do uzupełnienia. Po oznaczeniu **Wysłane** Tropiciel zachowuje wersję,
+- **Pakiet aplikacyjny** – „przygotuj pakiet do oferty <id>” (albo do kilku naraz): CV, list, odpowiedzi do
+  formularza i krótka wiadomość do rekrutera w jednym kroku, z listą braków i pól do uzupełnienia. Po oznaczeniu **Wysłane** Tropiciel zachowuje wersję,
   która poszła do firmy, nawet gdy później zmienisz dokument.
+- **Czy oferta żyje** – Tropiciel pyta Just Join IT, No Fluff Jobs i Bulldogjob (rano albo `check_offers`): zdjęte nowe
+  oferty zamyka, wybrane oznacza jako wygasłe.
+- **Cel tygodnia i wersje CV** – ekran Dziś liczy wysłane aplikacje wobec celu (domyślnie 5), a Rynek porównuje odpowiedzi
+  według wersji wysłanego CV.
 - **Kontakt i kanał** – rekruter (imię, e-mail, telefon, LinkedIn) oraz droga aplikacji: portal, strona firmy,
   polecenie, rekruter. Nadawca maila od firmy zapisuje się sam, a **Rynek** porównuje odsetek odpowiedzi kanałów.
 - **Dopasowane CV i list motywacyjny** – „przygotuj CV i list do oferty <id>”. Claude układa Twoje prawdziwe
@@ -218,7 +227,7 @@ z radą, żeby przed aplikacją zapytać, czy rekrutacja trwa.
 ## Narzędzia MCP
 
 `get_overview`, `scan_portals`, `add_jobs`, `add_job_links`, `list_jobs`, `get_job`, `rate_jobs`, `save_company_research`, `refilter_inbox`,
-`list_skipped`, `save_target_companies`, `log_events`, `save_application_package`, `save_document`, `get_document`, `compare_pay`, `get_market_insights`, `save_learning_plan`,
+`check_offers`, `list_skipped`, `save_target_companies`, `log_events`, `save_application_package`, `save_document`, `get_document`, `compare_pay`, `get_market_insights`, `save_learning_plan`,
 `update_job`, `get_profile`, `update_profile`, `import_cv`.
 
 ## Rozwój

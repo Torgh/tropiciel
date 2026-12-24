@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { careersApi, filterReason, inboxMismatches, jobKey, matchesKeywords, reasonGroup, sendQueue, seniorityFrom, stackMatch, staleness, targetsToCheck, todos, workModeFrom } from "./jobs";
+import { careersApi, compareJobs, filterReason, inboxMismatches, jobKey, matchesKeywords, reasonGroup, sendQueue, seniorityFrom, stackMatch, staleness, targetsToCheck, todos, workModeFrom } from "./jobs";
 import { DEFAULT_PROFILE, type Job, type Profile } from "./types";
 
 const profile: Profile = { ...DEFAULT_PROFILE, locations: ["Kraków"], excludeKeywords: ["php"], minMonthlyPln: 20000 };
@@ -216,6 +216,25 @@ describe("offers waiting for the user", () => {
 
 it("groups the reasons by kind", () => {
   expect(["poza Polską (London)", "lokalizacja Kraków (hybrid)", "umowa B2B"].map(reasonGroup)).toEqual(["poza Polską", "lokalizacja", "umowa B2B"]);
+});
+
+describe("offers not rated yet", () => {
+  const f = (score: number) => ({ score, verdict: "good" as const, summary: "", strengths: [], gaps: [], ratedAt: "" });
+
+  it("ignores the team's technologies for a manager and never puts a guess above a good rating", () => {
+    const em = (id: string, stackMatch: number, publishedAt: string) => job({ id, title: "Engineering Manager", stackMatch, publishedAt });
+    const list = [em("em67", 67, "2026-11-01"), em("em0", 0, "2026-11-05"), job({ id: "rated60", fit: f(60) }), job({ id: "rated15", fit: f(15) }), job({ id: "dev90", title: "Java Developer", stackMatch: 90 })];
+    expect(list.sort(compareJobs).map((j) => j.id)).toEqual(["rated60", "dev90", "em0", "em67", "rated15"]);
+  });
+});
+
+it("points out offers in the user's city turned away only by the work mode", () => {
+  const p = { ...profile, seniority: [], workModes: ["remote", "hybrid"] as Profile["workModes"], modeLocations: { hybrid: ["Wrocław"], office: [] }, contracts: ["uop"] as Profile["contracts"] };
+  const at = (location: string, over = {}) => filterReason({ title: "Engineering Manager", company: "X", url: "u", source: "justjoin", workMode: "office", location, ...over }, p);
+  expect(at("Wrocław, Gdańsk")).toBe("Twoje miasto, inny tryb pracy (office)");
+  expect(reasonGroup(at("Wrocław")!)).toBe("Twoje miasto, inny tryb pracy");
+  expect(at("Gdańsk")).toBe("tryb office");
+  expect(at("Wrocław", { salaries: [{ currency: "PLN", period: "month", contract: "b2b", min: 1 }] })).toBe("umowa B2B");
 });
 
 describe("staleness", () => {

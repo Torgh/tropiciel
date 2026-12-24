@@ -21,7 +21,7 @@ if (-not (Get-Command bun -ErrorAction SilentlyContinue)) { throw "Nie znalezion
 $action = New-ScheduledTaskAction -Execute $conhost -Argument "--headless cmd.exe /c `"`"$PSScriptRoot\skan.cmd`"`""
 $trigger = New-ScheduledTaskTrigger -Daily -At $At
 # StartWhenAvailable: a computer that was off at that time scans when it is back on.
-$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RunOnlyIfNetworkAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 20)
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RunOnlyIfNetworkAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 45)
 Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger -Settings $settings -Description "Tropiciel: codzienny skan ofert" -Force | Out-Null
 
 $s = (New-Object -ComObject WScript.Shell).CreateShortcut($link)

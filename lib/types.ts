@@ -182,11 +182,13 @@ export interface AppDoc {
   markdown: string;
   updatedAt: string;
   language?: "pl" | "en";
+  /** What this CV puts first ("nacisk na ludzi"): the market page compares the answers per version. */
+  variant?: string;
 }
 
-export const DOC_KINDS = ["cv", "letter", "answers", "prep"] as const;
+export const DOC_KINDS = ["cv", "letter", "answers", "message", "prep"] as const;
 export type DocKind = (typeof DOC_KINDS)[number];
-export const DOC_LABEL: Record<DocKind, string> = { cv: "CV", letter: "List motywacyjny", answers: "Odpowiedzi do formularza", prep: "Przygotowanie do rozmowy" };
+export const DOC_LABEL: Record<DocKind, string> = { cv: "CV", letter: "List motywacyjny", answers: "Odpowiedzi do formularza", message: "Wiadomość do rekrutera", prep: "Przygotowanie do rozmowy" };
 
 export interface JobLink {
   source: SourceId;
@@ -256,6 +258,8 @@ export interface Job {
   documents?: Partial<Record<DocKind, AppDoc>>;
   /** The documents as they were when the application went out: later edits do not change them. */
   sent?: { at: string; documents: Partial<Record<DocKind, AppDoc>> };
+  /** When the portal was last asked whether the offer is still up (it was, unless expiresAt has passed). */
+  aliveAt?: string;
   /** An earlier application to the same role (closed long ago, published again). */
   previousId?: string;
   /** What the company actually proposed (monthly PLN: B2B net, UoP gross), for the negotiation panel. */
@@ -297,6 +301,10 @@ export interface Profile {
   cv?: CvInfo;
   /** Employers whose career pages are watched. */
   targetCompanies?: TargetCompany[];
+  /** Applications to send per week. */
+  weeklyGoal?: number;
+  /** What the scheduled morning run does after the scan: Claude rates the new offers and prepares packages. */
+  morning?: { claude?: boolean; packages?: number };
   /** How the user would settle a B2B contract, for the "na rękę" estimates (lib/pay.ts). */
   pay?: {
     form?: "ryczalt" | "liniowy" | "skala";
@@ -334,6 +342,15 @@ export interface ScanRecord {
   since: string;
   results: ScanSourceResult[];
   added: number;
+  /** Offers in the user's own city turned away only by the work mode. */
+  nearby?: number;
+}
+
+/** How the last scheduled morning run went. */
+export interface MorningRecord {
+  at: string;
+  /** Problems the user should know about: a failed scan, a failed Claude run. */
+  errors: string[];
 }
 
 /** A rating of the employer on a review site (GoWork.pl, Glassdoor, Indeed…). */
@@ -394,12 +411,15 @@ export interface Db {
   scans: ScanRecord[];
   /** Until when each portal was searched for each phrase ("justjoin|engineering manager" → ISO time). */
   scanCursors?: Record<string, string>;
+  morning?: MorningRecord;
   /** By companyKey(). */
   companies?: Record<string, CompanyInfo>;
   /** Until when Claude has gone through the mailbox for replies from employers. */
   mailCheckedAt?: string;
   learningPlan?: LearningPlan;
 }
+
+export const WEEKLY_GOAL = 5;
 
 export const DEFAULT_PROFILE: Profile = {
   keywords: [],

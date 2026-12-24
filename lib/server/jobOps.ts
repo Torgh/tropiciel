@@ -44,8 +44,8 @@ const CONTACT_FIELDS = ["name", "role", "email", "phone", "linkedin"] as const;
 
 /** Freezes the documents that go out with an application. */
 function freezeSent(job: Job, now: string) {
-  const { cv, letter, answers } = job.documents ?? {};
-  const documents = { ...(cv && { cv }), ...(letter && { letter }), ...(answers && { answers }) };
+  const { cv, letter, answers, message } = job.documents ?? {};
+  const documents = { ...(cv && { cv }), ...(letter && { letter }), ...(answers && { answers }), ...(message && { message }) };
   if (Object.keys(documents).length) job.sent = structuredClone({ at: now, documents });
   else delete job.sent;
 }
@@ -249,19 +249,20 @@ export function logEvents(events: EventInput[], checkedUntil?: string, by: JobEv
 }
 
 /**
- * Everything an application needs in one go: tailored CV, cover letter and answers to the form's usual questions.
- * The card moves to "Aplikuję".
+ * Everything an application needs in one go: tailored CV, cover letter, answers to the form's usual questions and a short
+ * message to the recruiter. The card moves to "Aplikuję"; one still in the inbox stays there, as the user has not picked it.
  */
-export function savePackage(jobId: string, docs: Partial<Record<"cv" | "letter" | "answers", string>>, language?: AppDoc["language"]): Promise<Job> {
+export function savePackage(jobId: string, docs: Partial<Record<"cv" | "letter" | "answers" | "message", string>>, language?: AppDoc["language"], variant?: string): Promise<Job> {
   return updateDb((db) => {
     const job = db.jobs[jobId];
     if (!job) throw new NotFound(`Nie ma oferty o id "${jobId}".`);
     const now = new Date().toISOString();
-    for (const kind of ["cv", "letter", "answers"] as const) {
+    for (const kind of ["cv", "letter", "answers", "message"] as const) {
       const text = docs[kind]?.trim();
       if (text) job.documents = { ...job.documents, [kind]: { markdown: text, updatedAt: now, language: language ?? job.documents?.[kind]?.language } };
     }
-    applyPatch(job, job.status === "new" || job.status === "interesting" ? { status: "applying" } : {}, now, "claude");
+    if (job.documents?.cv && variant?.trim()) job.documents.cv.variant = variant.trim();
+    applyPatch(job, job.status === "interesting" ? { status: "applying" } : {}, now, "claude");
     return job;
   });
 }
@@ -273,7 +274,7 @@ export function saveDocument(jobId: string, kind: DocKind, markdown: string, lan
     if (!job) throw new NotFound(`Nie ma oferty o id "${jobId}".`);
     const text = markdown.trim();
     const docs = { ...job.documents };
-    if (text) docs[kind] = { markdown: text, updatedAt: new Date().toISOString(), language: language ?? docs[kind]?.language };
+    if (text) docs[kind] = { markdown: text, updatedAt: new Date().toISOString(), language: language ?? docs[kind]?.language, ...(docs[kind]?.variant && { variant: docs[kind].variant }) };
     else delete docs[kind];
     job.documents = docs;
     job.updatedAt = new Date().toISOString();

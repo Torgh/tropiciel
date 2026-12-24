@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { agoTime } from "@/lib/format";
 import { ACTIVE } from "@/lib/jobs";
 import { paySettings } from "@/lib/pay";
-import { DISMISS_LABEL, DISMISS_REASONS, SOURCE_LABEL, type SourceId } from "@/lib/types";
+import { CHANNEL_LABEL, CHANNELS, DISMISS_LABEL, DISMISS_REASONS, SOURCE_LABEL, type SourceId } from "@/lib/types";
 import type { BoardData } from "@/lib/view";
 import { api, saveOnboarding, useBoard } from "./api";
 import { Inbox } from "./Inbox";
@@ -56,7 +56,7 @@ export function App() {
 
   useEffect(() => {
     if (!undo) return;
-    const t = setTimeout(dismissUndo, undo.dismissed ? 10_000 : 7000);
+    const t = setTimeout(dismissUndo, undo.dismissed || undo.sent?.length ? 12_000 : 7000);
     return () => clearTimeout(t);
   }, [undo, dismissUndo]);
 
@@ -174,6 +174,23 @@ export function App() {
                   }}
                 >
                   {DISMISS_LABEL[r]}
+                </button>
+              ))}
+            </span>
+          )}
+          {!!undo.sent?.length && (
+            <span className="toast-why" role="group" aria-label="Którędy?">
+              Którędy?
+              {CHANNELS.map((c) => (
+                <button
+                  key={c}
+                  className="btn small"
+                  onClick={() => {
+                    update(undo.sent!, { channel: c });
+                    dismissUndo();
+                  }}
+                >
+                  {CHANNEL_LABEL[c]}
                 </button>
               ))}
             </span>

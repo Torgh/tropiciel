@@ -17,7 +17,10 @@ describe("followUpState", () => {
   });
 
   it("is quiet when there is a next step or the card moved on", () => {
-    expect(followUpState({ ...base, nextStep: { text: "Rozmowa" } }, NOW)?.due).toBe(false);
+    expect(followUpState({ ...base, nextStep: { text: "Rozmowa", date: "2026-11-20" } }, NOW)?.due).toBe(false);
+    // A note to self without a date does not switch the reminders off; an interview still to be arranged does.
+    expect(followUpState({ ...base, nextStep: { text: "Czekam na odpowiedź" } }, NOW)?.due).toBe(true);
+    expect(followUpState({ ...base, status: "interview", nextStep: { text: "Rozmowa" } }, NOW)?.due).toBe(false);
     expect(followUpState({ ...base, status: "offer" }, NOW)).toBeUndefined();
   });
 

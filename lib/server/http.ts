@@ -11,6 +11,12 @@ export async function fetchText(url: string, init: RequestInit = {}, timeoutMs =
   return res.text();
 }
 
+/** Where the address redirects to; undefined when it does not. */
+export async function redirectOf(url: string, timeoutMs = 20_000): Promise<string | undefined> {
+  const res = await fetch(url, { method: "HEAD", redirect: "manual", headers: { "User-Agent": UA }, signal: AbortSignal.timeout(timeoutMs) });
+  return res.status >= 300 && res.status < 400 ? (res.headers.get("location") ?? undefined) : undefined;
+}
+
 export async function fetchJson<T>(url: string, init: RequestInit = {}): Promise<T> {
   return JSON.parse(await fetchText(url, { ...init, headers: { Accept: "application/json", ...init.headers } })) as T;
 }

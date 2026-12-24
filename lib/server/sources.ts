@@ -1,7 +1,7 @@
 import { careersApi, fold, seniorityFrom, workModeFrom } from "../jobs";
 import { parseSalaryText } from "../salary";
 import type { Contract, Job, JobInput, Period, Profile, Salary, SourceId, TargetCompany, WorkMode } from "../types";
-import { decodeEntities, fetchJson, fetchText, htmlToText, pause } from "./http";
+import { decodeEntities, fetchJson, fetchText, htmlToText, pause, redirectOf } from "./http";
 
 export interface SearchOptions {
   since: Date;
@@ -489,6 +489,49 @@ const bulldogSkill = (keyword: string) => {
   const w = keyword.trim().split(/\s+/)[0] ?? "";
   return w.length <= 3 ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1);
 };
+
+/** Whether an offer is still up, with its dates when the portal gives them. */
+export interface OfferState {
+  live: boolean;
+  expiresAt?: string;
+  publishedAt?: string;
+}
+
+/** Asks the portal about one offer; undefined when it does not say (or must not be asked: LinkedIn, Pracuj.pl, OLX). */
+export async function offerState(source: SourceId, url: string): Promise<OfferState | undefined> {
+  const slug = new URL(url).pathname.split("/").filter(Boolean).at(-1) ?? "";
+  const gone = (e: unknown) => {
+    if (/HTTP (404|410)/.test((e as Error).message)) return { live: false };
+    throw e;
+  };
+  if (source === "justjoin") {
+    return fetchJson<{ isActive?: boolean; expiredAt?: string; publishedAt?: string }>(`https://justjoin.it/api/candidate-api/offers/${enc(slug)}`).then(
+      (o) => (typeof o.isActive === "boolean" ? { live: o.isActive, expiresAt: isoDate(o.expiredAt), publishedAt: isoDate(o.publishedAt) } satisfies OfferState : undefined),
+      gone,
+    );
+  }
+  if (source === "nofluff") {
+    return fetchJson<{ status?: string }>(`https://nofluffjobs.com/api/posting/${enc(slug)}`).then(
+      (o) => (o.status === "EXPIRED" || o.status === "DOES_NOT_EXIST" ? { live: false } : { live: true }),
+      gone,
+    );
+  }
+  if (source === "bulldogjob") {
+    // A removed offer redirects to the list of all offers; a live one at most to its full address.
+    const target = await redirectOf(url);
+    if (target && /^\/companies\/jobs\/?$/.test(new URL(target, url).pathname)) return { live: false };
+    return fetchText(target ? new URL(target, url).href : url).then((html) => {
+      const m = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+      const job = m && (JSON.parse(m[1]) as { props?: { pageProps?: { data?: { job?: { state?: string; endsAt?: string; publishedAt?: string } } } } }).props?.pageProps?.data?.job;
+      if (!job?.state) return undefined;
+      const expiresAt = isoDate(job.endsAt);
+      return { live: job.state === "published" && (!expiresAt || Date.parse(expiresAt) > Date.now()), expiresAt, publishedAt: isoDate(job.publishedAt) };
+    }, gone);
+  }
+  // Himalayas refuses requests for single offers, so it is not asked either.
+  if (source === "careers" || source === "remotive") return fetchText(url).then(() => undefined, gone);
+  return undefined;
+}
 
 const bulldogjob: Source = {
   id: "bulldogjob",

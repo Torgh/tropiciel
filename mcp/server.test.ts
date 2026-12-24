@@ -35,7 +35,7 @@ describe("Tropiciel MCP server", () => {
   it("lists its tools", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
-      ["add_job_links", "add_jobs", "compare_pay", "get_document", "get_job", "get_market_insights", "get_overview", "get_profile", "import_cv", "list_jobs", "list_skipped", "log_events", "read_email", "rate_jobs", "save_application_package", "save_company_research", "save_target_companies", "refilter_inbox", "save_document", "save_learning_plan", "scan_portals", "update_job", "update_profile"].sort(),
+      ["add_job_links", "add_jobs", "check_offers", "compare_pay", "get_document", "get_job", "get_market_insights", "get_overview", "get_profile", "import_cv", "list_jobs", "list_skipped", "log_events", "read_email", "rate_jobs", "save_application_package", "save_company_research", "save_target_companies", "refilter_inbox", "save_document", "save_learning_plan", "scan_portals", "update_job", "update_profile"].sort(),
     );
   });
 
@@ -172,7 +172,7 @@ describe("Tropiciel MCP server", () => {
     const id = added.match(/\[([\w-]+)\]/)![1];
     await call("update_job", { job_ids: [id], status: "interesting" });
     expect(await call("get_overview")).toMatch(/Wyślij dziś[\s\S]*Epsilon.*brak pakietu/);
-    const saved = await call("save_application_package", { job_id: id, cv: "# Jan v1", letter: "Dzień dobry", answers: "## Okres wypowiedzenia\n[do uzupełnienia]", language: "pl" });
+    const saved = await call("save_application_package", { job_id: id, cv: "# Jan v1", letter: "Dzień dobry", answers: "## Okres wypowiedzenia\n[do uzupełnienia]", message: "Dzień dobry", cv_variant: "nacisk na ludzi", language: "pl" });
     expect(saved).toMatch(/→ Aplikuję/);
     expect(saved).toMatch(/do uzupełnienia przez użytkownika: 1/);
     await call("update_job", { job_ids: [id], status: "applied", channel: "referral", contact: { name: "Anna", email: "anna@epsilon.pl" } });

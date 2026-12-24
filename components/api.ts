@@ -26,6 +26,8 @@ export interface UndoEntry {
   before: { id: string; patch: JobUpdate }[];
   /** Offers just turned down: the toast asks why. */
   dismissed?: string[];
+  /** Applications just sent: the toast asks which way. */
+  sent?: string[];
 }
 
 /**
@@ -92,7 +94,7 @@ export function useBoard() {
           for (const k of Object.keys(patch) as (keyof JobUpdate)[]) (prev as Record<string, unknown>)[k] = job?.[k as keyof Job] ?? null;
           return { id, patch: prev };
         });
-        setUndo({ label: undoLabel, before, dismissed: patch.status === "closed" && patch.closedReason === "not_for_me" ? ids : undefined });
+        setUndo({ label: undoLabel, before, dismissed: patch.status === "closed" && patch.closedReason === "not_for_me" ? ids : undefined, sent: patch.status === "applied" ? ids.filter((id) => !data.jobs.find((j) => j.id === id)?.channel) : undefined });
       }
       return send(ids.map((id) => ({ id, patch })));
     },

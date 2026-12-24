@@ -145,6 +145,37 @@ export function Market() {
               </section>
             )}
 
+            {data.funnel.cvs.length > 1 && (
+              <section className="panel">
+                <h2>Wersje CV</h2>
+                <p className="hint">Które CV częściej dostaje odpowiedź. Poniżej kilkunastu aplikacji na wersję to jeszcze przypadek.</p>
+                <div className="table-wrap">
+                  <table className="viz-table">
+                    <thead>
+                      <tr>
+                        <th>Wersja</th>
+                        <th>Wysłane</th>
+                        <th>Odpowiedzi</th>
+                        <th>Odsetek</th>
+                        <th>Rozmowy</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.funnel.cvs.map((c) => (
+                        <tr key={c.variant}>
+                          <td>{c.variant}</td>
+                          <td>{c.applied}</td>
+                          <td>{c.answered}</td>
+                          <td>{pct(c.answered / c.applied)}</td>
+                          <td>{c.interviews}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
+
             {ins.dismissed.length > 0 && (
               <section className="panel">
                 <h2>Dlaczego odrzucasz oferty</h2>

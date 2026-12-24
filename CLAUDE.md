@@ -26,7 +26,11 @@ Formerly JobDeck: `JOBDECK_HOME`, `~/.jobdeck` and the old localStorage keys are
 - `sendQueue()` in `lib/jobs.ts` = "Wyślij dziś". Moving a card to applied freezes its documents in `job.sent`.
   Fields the user edits in place (`NextStep`, `Notes`, `ContactBox`) keep only a draft while typing: Claude may change the
   card meanwhile, and a stale copy must not overwrite it.
-- Windows autostart and the daily scan: `scripts/windows/install.ps1`.
+- Windows autostart and the daily run: `scripts/windows/install.ps1` → `skan.cmd` → `scripts/morning.ts` →
+  `lib/server/morning.ts`. Its Claude run is opt-in and reads strangers' text unattended: `MORNING_TOOLS` must never include
+  a tool that sends, fetches an address from an offer, or deletes.
+- `lib/server/alive.ts` asks portals whether offers are still up; "gone" needs a clear answer (status, 404, redirect to the
+  list), never a refusal or an unknown page.
 - Pay ("na rękę"): `lib/pay.ts` – yearly rules in `PL_2026` (update every January, with sources), user's B2B
   settings in `profile.pay`.
 - Market page (`/insights`): numbers from `lib/insights.ts` (pure, tested), charts in `components/Market.tsx`

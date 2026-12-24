@@ -216,6 +216,7 @@ describe("an application's record", () => {
 
   it("saves a package, then freezes what was sent", async () => {
     const id = await add();
+    await patchJobs([id], { status: "interesting" });
     expect(await savePackage(id, { cv: "# V1", answers: "## Dlaczego my?" }, "pl")).toMatchObject({ status: "applying" });
     await patchJobs([id], { status: "applied", channel: "referral" });
     await saveDocument(id, "cv", "# V2");

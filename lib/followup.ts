@@ -30,7 +30,8 @@ export function followUpState(job: Pick<Job, "status" | "statusChangedAt" | "app
   const today = new Date(now).toISOString().slice(0, 10);
   // A step whose day has passed (the interview took place) no longer holds the reminder back.
   const past = job.nextStep?.date && job.nextStep.date < today ? job.nextStep.date : undefined;
-  const planned = !!job.nextStep && !past;
+  // Without a date a step ("czekam na odpowiedź") holds back only the question about an interview not yet arranged.
+  const planned = !!job.nextStep && !past && (!!job.nextStep.date || job.status === "interview");
   const times = [job.statusChangedAt, job.appliedAt && `${job.appliedAt}T00:00:00Z`, past && `${past}T00:00:00Z`, ...contacts.map((e) => e.at)]
     .filter((t): t is string => !!t)
     .map((t) => Date.parse(t))

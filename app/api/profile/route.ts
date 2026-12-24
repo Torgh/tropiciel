@@ -17,7 +17,7 @@ export async function GET() {
 
 const EDITABLE = [
   "keywords", "locations", "modeLocations", "workModes", "seniority", "contracts", "minMonthlyPln",
-  "excludeKeywords", "excludeCompanies", "sources", "skills", "about", "onboarding", "pay", "targetCompanies",
+  "excludeKeywords", "excludeCompanies", "sources", "skills", "about", "onboarding", "pay", "targetCompanies", "weeklyGoal", "morning",
 ] as const;
 
 export async function PUT(req: Request) {

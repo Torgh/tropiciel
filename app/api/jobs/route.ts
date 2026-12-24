@@ -14,6 +14,7 @@ export async function GET() {
       now: new Date().toISOString(),
       jobs,
       lastScan: db.scans.at(-1),
+      morning: db.morning,
       todos: todos(jobs, profile.cv?.hash, Date.now(), db.companies),
       companies: db.companies ?? {},
       mailCheckedAt: db.mailCheckedAt,
@@ -24,6 +25,7 @@ export async function GET() {
         onboarding: profile.onboarding,
         pay: profile.pay,
         targetCompanies: profile.targetCompanies,
+        weeklyGoal: profile.weeklyGoal,
         cvFileName: profile.cv?.fileName,
         cvHash: profile.cv?.hash,
         // Lets the cards highlight the skills found in the CV.
