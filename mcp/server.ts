@@ -12,12 +12,14 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { followUpState } from "../lib/followup";
 import { computeFunnel, computeInsights, negotiation, POSITION_LABEL } from "../lib/insights";
-import { careersApi, citiesFor, compareJobs, companyResearch, reasonGroup, seniorityFrom, sendQueue, staleness, targetsToCheck, TITLE_MISMATCH, todos } from "../lib/jobs";
+import { runProblems } from "../lib/digest";
+import { careersApi, citiesFor, compareJobs, companyResearch, reasonGroup, seniorityFrom, sendQueue, staleness, targetsToCheck, techMatch, TITLE_MISMATCH, todos } from "../lib/jobs";
 import { b2bEquivalent, b2bNet, formatOnHand, onHandRange, paySettings, TAX_FORM_LABEL, uopNet, ZUS_LABEL, type B2bSettings } from "../lib/pay";
 import { formatSalary, parseSalaryText } from "../lib/salary";
 import { saveCv } from "../lib/server/cv";
 import { pause } from "../lib/server/http";
 import { blockedLink, parseEmail } from "../lib/server/email";
+import { checkOffers } from "../lib/server/alive";
 import { addJobs, restoreSkipped, scan } from "../lib/server/ingest";
 import { jobWithDescription, logEvents, patchJobs, rateJobs, refilterInbox, saveCompany, saveDocument, savePackage, saveLearningPlan } from "../lib/server/jobOps";
 import { linkedInJobId, offerFromLink, searchLink } from "../lib/server/sources";
@@ -40,6 +42,7 @@ import {
   STATUS_LABEL,
   STATUSES,
   VERDICT_LABEL,
+  WEEKLY_GOAL,
   WORK_MODE_LABEL,
   type Channel,
   type CompanyInfo,
@@ -114,11 +117,15 @@ of a saved .eml; then do not pass checked_until, the mailbox was not checked):
 - Report the findings briefly; suggest replies (e.g. confirming an interview slot) but do not send e-mails yourself.
 
 Application package ("przygotuj pakiet do oferty …", also for several offers at once): one save_application_package per offer
-with the CV, the letter and the answers, written by the rules below. answers = short, ready-to-paste replies to what forms
+with the CV, the letter, the answers and the message, written by the rules below. answers = short, ready-to-paste replies to what forms
 usually ask: why this company, why this role, the most relevant achievement, salary expectation (from the profile's minimum and
 the offer's range; when neither is known write "[do uzupełnienia]"), availability / notice period, work mode, links. Never guess
 personal facts (notice period, salary, right to work): put "[do uzupełnienia]" and list these to the user, with the requirements the CV
-does not show. If the offer has no description, ask for it first. The user sends the application and marks it as sent.
+does not show. message = a note to the recruiter or hiring manager to send along with the application: max 80 words (LinkedIn invitations
+take about 300 characters, so the first two sentences must stand on their own), one concrete match with the role, one question, no
+clichés. cv_variant = 2-4 Polish words for what this CV puts first ("nacisk na ludzi", "nacisk na technologię"); reuse the names already
+used, get_market_insights compares the answers per version. A new offer the user has not picked yet stays in the inbox.
+check_offers first when the offer may be gone. If the offer has no description, ask for it first. The user sends the application and marks it as sent.
 
 Tailored CV and cover letter (save_document for one document), when the user applies or asks:
 - From get_profile (CV text, about) and get_job (description, fit gaps, company research). Write in the offer's
@@ -212,7 +219,7 @@ It covers only the offers Tropiciel collected (their keywords and filters), not 
 
 Answer in the user's language (Polish). The board UI is in Polish.`;
 
-const server = new McpServer({ name: "tropiciel", title: "Tropiciel", version: "0.5.0" }, { instructions: INSTRUCTIONS });
+const server = new McpServer({ name: "tropiciel", title: "Tropiciel", version: "0.6.0" }, { instructions: INSTRUCTIONS });
 
 type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean };
 
@@ -235,7 +242,7 @@ function oneLine(j: Job): string {
     `${j.demo ? "[TEST] " : ""}[${j.id}] ${j.title} @ ${j.company}`,
     [j.workMode && WORK_MODE_LABEL[j.workMode], j.location].filter(Boolean).join(", "),
     j.salaries[0] ? formatSalary(j.salaries[0]) : "bez widełek",
-    j.fit ? `fit ${j.fit.score}` : j.stackMatch != null ? `stack ${j.stackMatch}%` : "",
+    j.fit ? `fit ${j.fit.score}` : techMatch(j) != null ? `stack ${techMatch(j)}%` : "",
     j.links.map((l) => SOURCE_LABEL[l.source]).join("/"),
     j.publishedAt ? `${days(j.publishedAt)} d temu` : "",
     staleness(j)?.level === "ghost" ? `⚠ ${staleness(j)!.text}` : "",
@@ -267,6 +274,7 @@ function funnelText(): string {
     `Odpowiedzi: ${pc(f.responseRate)} · rozmowy: ${pc(f.interviewRate)}${f.medianDaysToAnswer != null ? ` · mediana czasu do odpowiedzi ${f.medianDaysToAnswer} d` : ""} · bez odpowiedzi > 14 dni: ${f.noAnswer}`,
     `Wysłane tygodniowo (8 tyg.): ${f.weekly.map((w) => w.applied).join(", ")}`,
     f.channels.length ? `Kanały (wysłane / odpowiedzi / rozmowy): ${f.channels.map((c) => `${c.channel === "unknown" ? "nie podano" : CHANNEL_LABEL[c.channel]} ${c.applied} / ${c.answered} / ${c.interviews}`).join(", ")}` : "",
+    f.cvs.length > 1 ? `Wersje CV (wysłane / odpowiedzi / rozmowy): ${f.cvs.map((c) => `${c.variant} ${c.applied} / ${c.answered} / ${c.interviews}`).join(", ")}` : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -341,7 +349,7 @@ function jobDetails(j: Job, company?: CompanyInfo): string {
     onHand(j),
     j.skills.length ? `Wymagane: ${j.skills.join(", ")}` : "",
     j.niceSkills?.length ? `Mile widziane: ${j.niceSkills.join(", ")}` : "",
-    j.stackMatch != null ? `Zgodność stacku z CV (słowa kluczowe): ${j.stackMatch}%` : "",
+    techMatch(j) != null ? `Zgodność stacku z CV (słowa kluczowe): ${techMatch(j)}%` : "",
     `Opublikowana: ${j.publishedAt?.slice(0, 10) ?? "?"}${j.firstPublishedAt && j.firstPublishedAt.slice(0, 10) !== j.publishedAt?.slice(0, 10) ? ` (pierwszy raz ${j.firstPublishedAt.slice(0, 10)})` : ""}${j.expiresAt ? ` · wygasa ${j.expiresAt.slice(0, 10)}` : ""}`,
     staleness(j) ? `⚠ ${staleness(j)!.text}` : "",
     j.fit
@@ -402,6 +410,8 @@ server.registerTool(
     const demo = jobs.filter((j) => j.demo).length;
     const queue = sendQueue(jobs.filter((j) => !j.demo));
     const targets = targetsToCheck(profile.targetCompanies);
+    const problems = runProblems(last, db.morning, Date.now());
+    const f = computeFunnel(jobs.filter((j) => !j.demo));
     const missing = [
       !profile.cv && "brak CV",
       !profile.keywords.length && "brak fraz wyszukiwania",
@@ -416,6 +426,8 @@ server.registerTool(
             .map((r) => `${SOURCE_LABEL[r.source]} ${r.added}/${r.found}${r.error ? " ⚠ " + r.error : ""}`)
             .join(", ")}`
         : "Jeszcze nie skanowano.",
+      problems.length ? `Problemy: ${problems.join("; ")}` : "",
+      `Cel tygodnia: ${f.weekly.at(-1)!.applied} z ${profile.weeklyGoal ?? WEEKLY_GOAL} aplikacji`,
       missing.length ? `Do uzupełnienia w profilu: ${missing.join(", ")}` : "",
       demo
         ? `Dane testowe na tablicy: ${demo} ofert [TEST] fikcyjnych firm – nie oceniaj ich, nie szukaj ich w Gmailu ani w sieci. Usunięcie: Ustawienia → Dane testowe albo bun run demo:clear.`
@@ -470,6 +482,9 @@ server.registerTool(
       sources: z.partialRecord(z.enum(SOURCES), z.boolean()).optional().describe("Turn portals on/off."),
       skills: z.array(z.string()).optional(),
       about: z.string().optional(),
+      weekly_goal: z.number().int().min(1).max(50).optional().describe("Applications to send per week."),
+      morning_claude: z.boolean().optional().describe("Whether the scheduled morning run lets Claude rate new offers and prepare packages (uses the user's Claude limit): only when the user asks."),
+      morning_packages: z.number().int().min(0).max(5).optional().describe("Packages prepared per morning, default 3."),
       pay: z
         .object({
           form: z.enum(["ryczalt", "liniowy", "skala"]).optional(),
@@ -497,6 +512,9 @@ server.registerTool(
     sources?: Partial<Profile["sources"]>;
     skills?: string[];
     about?: string;
+    weekly_goal?: number;
+    morning_claude?: boolean;
+    morning_packages?: number;
     pay?: { form?: B2bSettings["form"]; ryczalt_rate?: number; zus?: B2bSettings["zus"]; sickness?: boolean; costs_monthly?: number; unpaid_days?: number; commuting?: boolean };
   }) => {
     const p = await updateProfile((p) => {
@@ -512,6 +530,9 @@ server.registerTool(
       if (a.sources) p.sources = { ...p.sources, ...a.sources };
       if (a.skills) p.skills = a.skills;
       if (a.about !== undefined) p.about = a.about;
+      if (a.weekly_goal) p.weeklyGoal = a.weekly_goal;
+      if (a.morning_claude !== undefined || a.morning_packages !== undefined)
+        p.morning = { ...p.morning, ...(a.morning_claude !== undefined && { claude: a.morning_claude }), ...(a.morning_packages !== undefined && { packages: a.morning_packages }) };
       if (a.pay) {
         const q = a.pay;
         p.pay = {
@@ -875,18 +896,20 @@ server.registerTool(
   {
     title: "Save application package",
     description:
-      "Saves everything for one application at once: tailored CV, cover letter and answers to the form's usual questions (Markdown, by the package rules in the server instructions), and moves the card to 'Aplikuję'. Documents left out stay as they were.",
+      "Saves everything for one application at once: tailored CV, cover letter, answers to the form's usual questions and a message to the recruiter (Markdown, by the package rules in the server instructions), and moves a picked card to 'Aplikuję'. Documents left out stay as they were.",
     inputSchema: {
       job_id: z.string(),
       cv: z.string().min(1),
       letter: z.string().optional(),
       answers: z.string().optional().describe('"## question" headings with short answers; unknown personal facts as "[do uzupełnienia]".'),
+      message: z.string().optional().describe("Short note to the recruiter or hiring manager."),
+      cv_variant: z.string().max(40).optional().describe('What this CV puts first, e.g. "nacisk na ludzi".'),
       language: z.enum(["pl", "en"]).optional(),
     },
   },
-  tool(async (a: { job_id: string; cv: string; letter?: string; answers?: string; language?: "pl" | "en" }) => {
-    const job = await savePackage(a.job_id, { cv: a.cv, letter: a.letter, answers: a.answers }, a.language);
-    const blanks = [a.cv, a.letter, a.answers].join("\n").match(/\[do uzupełnienia[^\]]*\]/g)?.length ?? 0;
+  tool(async (a: { job_id: string; cv: string; letter?: string; answers?: string; message?: string; cv_variant?: string; language?: "pl" | "en" }) => {
+    const job = await savePackage(a.job_id, { cv: a.cv, letter: a.letter, answers: a.answers, message: a.message }, a.language, a.cv_variant);
+    const blanks = [a.cv, a.letter, a.answers, a.message].join("\n").match(/\[do uzupełnienia[^\]]*\]/g)?.length ?? 0;
     return [
       `Pakiet zapisany: „${job.title} @ ${job.company}” → ${STATUS_LABEL[job.status]}. Podgląd, PDF i DOCX: http://127.0.0.1:3100/?job=${job.id}`,
       blanks ? `Pola do uzupełnienia przez użytkownika: ${blanks}. Wymień je w odpowiedzi.` : "",
@@ -895,6 +918,20 @@ server.registerTool(
     ]
       .filter(Boolean)
       .join("\n");
+  }),
+);
+
+server.registerTool(
+  "check_offers",
+  {
+    title: "Are the offers still up",
+    description:
+      "Asks Just Join IT, No Fluff Jobs and Bulldogjob whether offers not applied to yet are still published, and fills in expiry dates. Removed ones: new cards are closed as expired, picked ones are marked for the user to decide. Use it before preparing packages. Offers checked in the last 12 hours are skipped; LinkedIn, Pracuj.pl and OLX are never asked.",
+    inputSchema: { job_ids: z.array(z.string()).optional().describe("Default: all not applied to yet.") },
+  },
+  tool(async ({ job_ids }: { job_ids?: string[] }) => {
+    const r = await checkOffers(job_ids);
+    return [`Sprawdzono: ${r.checked}. Zdjęte z portali: ${r.gone.length}.`, ...r.gone.map((j) => `- ${oneLine(j)}`), r.errors.length ? `Błędy: ${r.errors.join("; ")}` : ""].filter(Boolean).join("\n");
   }),
 );
 

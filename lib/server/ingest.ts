@@ -1,4 +1,4 @@
-import { careersApi, filterReason, fold, jobKey, reasonGroup, stackMatch, TITLE_MISMATCH } from "../jobs";
+import { careersApi, filterReason, fold, jobKey, NEARBY, reasonGroup, stackMatch, TITLE_MISMATCH } from "../jobs";
 import { FALLBACK_RATES, normalizeSalary } from "../salary";
 import { SCANNABLE, type Db, type Job, type JobInput, type Profile, type ScanRecord, type ScanSourceResult, type SkippedOffer, type SourceId } from "../types";
 import { fetchJson } from "./http";
@@ -162,7 +162,7 @@ export interface ScanResult extends ScanRecord {
   newJobs: Job[];
   /** Distinct roles the filters turned away. */
   skipped: number;
-  /** How many by reason ("umowa B2B": 9), the most common first. */
+  /** How many by reason ("umowa B2B": 9), the user's own city first, then the most common. */
   reasons: { reason: string; count: number }[];
 }
 
@@ -172,7 +172,7 @@ function countReasons(skipped: IngestResult["skipped"]): ScanResult["reasons"] {
     const g = reasonGroup(s.reason);
     groups.set(g, (groups.get(g) ?? new Set()).add(jobKey(s.title, s.company)));
   }
-  return [...groups].map(([reason, keys]) => ({ reason, count: keys.size })).sort((a, b) => b.count - a.count);
+  return [...groups].map(([reason, keys]) => ({ reason, count: keys.size })).sort((a, b) => Number(b.reason === NEARBY) - Number(a.reason === NEARBY) || b.count - a.count);
 }
 
 const DAY = 86_400_000;
@@ -273,9 +273,11 @@ export async function scan(opts: ScanOptions = {}): Promise<ScanResult> {
     newJobs.push(...again.added);
     writeSkipped(mergeSkipped(old, skipped, new Set(Object.values(db.jobs).map((j) => j.key)), started));
     const since = new Date(Math.min(started, ...perSource.flatMap((s) => s.done.map((d) => d.since.getTime()))));
-    const record: ScanRecord = { at: new Date().toISOString(), since: since.toISOString(), results, added: newJobs.length };
+    const reasons = countReasons(skipped);
+    const nearby = reasons.find((r) => r.reason === NEARBY)?.count;
+    const record: ScanRecord = { at: new Date().toISOString(), since: since.toISOString(), results, added: newJobs.length, ...(nearby && { nearby }) };
     db.scans = [...db.scans, record].slice(-50);
-    return { ...record, newJobs, skipped: new Set(skipped.map((s) => jobKey(s.title, s.company))).size, reasons: countReasons(skipped) };
+    return { ...record, newJobs, skipped: new Set(skipped.map((s) => jobKey(s.title, s.company))).size, reasons };
   });
 }
 

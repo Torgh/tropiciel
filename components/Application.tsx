@@ -123,7 +123,7 @@ export function Documents({ job, onChanged }: { job: Job; onChanged: () => void 
         <p className="muted small">
           {preparing ? (
             <>
-              Claude przygotuje w jednym kroku CV, list i odpowiedzi do formularza dopasowane do tej oferty (PDF i DOCX), a także powie, czego w CV brakuje.{" "}
+              Claude przygotuje w jednym kroku CV, list, odpowiedzi do formularza i wiadomość do rekrutera dopasowane do tej oferty (PDF i DOCX), a także powie, czego w CV brakuje.{" "}
               <CopyPrompt text={`przygotuj pakiet aplikacyjny do oferty ${job.id} w Tropicielu`} />
             </>
           ) : interview ? (
@@ -178,6 +178,11 @@ export function Documents({ job, onChanged }: { job: Job; onChanged: () => void 
             <button className="btn small" onClick={copy}>
               {copied ? "Skopiowano ✓" : "Kopiuj tekst"}
             </button>
+            {tab === "message" && job.contact?.email && (
+              <a className="btn small" href={`mailto:${encodeURIComponent(job.contact.email)}?subject=${encodeURIComponent(`Aplikacja: ${job.title}`)}&body=${encodeURIComponent(markdownToText(doc.markdown))}`}>
+                Napisz e-mail
+              </a>
+            )}
             {!viewSent && (
               <button className="btn small" onClick={() => setEditing(editing === undefined ? doc.markdown : undefined)}>
                 {editing === undefined ? "Edytuj" : "Anuluj"}

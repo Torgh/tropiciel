@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useState } from "react";
 import { agoTime, localDay } from "@/lib/format";
 import { computeFunnel } from "@/lib/insights";
-import { ACTIVE, compareJobs, sendQueue, targetsToCheck, type QueueItem, type Todo } from "@/lib/jobs";
+import { runProblems } from "@/lib/digest";
+import { ACTIVE, compareJobs, sendQueue, targetsToCheck, techMatch, type QueueItem, type Todo } from "@/lib/jobs";
 import { bestOnHand, formatOnHand, onHandRange, type B2bSettings } from "@/lib/pay";
 import { formatSalary } from "@/lib/salary";
-import { STATUS_LABEL, WORK_MODE_LABEL, type Job, type Status } from "@/lib/types";
+import { STATUS_LABEL, WEEKLY_GOAL, WORK_MODE_LABEL, type Job, type Status } from "@/lib/types";
 import type { BoardData } from "@/lib/view";
 import { api, type JobUpdate } from "./api";
 import { DemoBanner } from "./DemoData";
@@ -141,6 +142,7 @@ export function Today({
   const total = tasks.length + queue.length;
   const headline = total ? `${total} ${PLURAL(total)} na dziś` : "Na dziś nic pilnego";
   const last = data.lastScan;
+  const problems = runProblems(last, data.morning, now);
 
   return (
     <div className="today-page">
@@ -152,7 +154,19 @@ export function Today({
           {data.mailCheckedAt
             ? `Odpowiedzi z Gmaila sprawdzone ${agoTime(data.mailCheckedAt)}.`
             : "Oferty z LinkedIn, Pracuj.pl i OLX oraz odpowiedzi pracodawców: wyślij w Claude zrzut ekranu, link albo zapisany e-mail (.eml)."}
+          {!!last?.nearby && (
+            <>
+              {" "}
+              <Link href="/skipped">Oferty w Twoim mieście odrzucone przez tryb pracy: {last.nearby}</Link>.
+            </>
+          )}
         </p>
+
+        {problems.length > 0 && (
+          <div className="notice bad" role="status">
+            Ostatni skan miał problem, części ofert może brakować. {problems.slice(0, 3).join("; ")}
+          </div>
+        )}
 
         {demo > 0 && <DemoBanner count={demo} onRemoved={onReload} />}
 
@@ -215,7 +229,7 @@ export function Today({
 
           <aside className="today-side">
             <FlowPanel jobs={jobs} onTab={onTab} />
-            <WeekPanel jobs={jobs} now={now} />
+            <WeekPanel jobs={jobs} now={now} goal={data.profile.weeklyGoal ?? WEEKLY_GOAL} />
             <LearnPanel plan={data.learningPlan} />
           </aside>
         </div>
@@ -275,7 +289,7 @@ function OfferCard({ job, pay, onOpen, onUpdate }: { job: Job; pay: B2bSettings;
   return (
     <article className="offer-card">
       <div className="offer-top">
-        <ScoreRing fit={job.fit} stack={job.stackMatch} size={48} />
+        <ScoreRing fit={job.fit} stack={techMatch(job)} size={48} />
         <div className="offer-head">
           <button className="offer-title" onClick={onOpen}>
             {job.title}
@@ -296,7 +310,7 @@ function OfferCard({ job, pay, onOpen, onUpdate }: { job: Job; pay: B2bSettings;
         )}
         {sal && <div className="offer-gross">{formatSalary({ ...sal, monthlyPln: undefined })}</div>}
       </div>
-      <p className="offer-why">{job.fit ? job.fit.summary : job.stackMatch != null ? `Jeszcze bez oceny · ${job.stackMatch}% technologii z Twojego CV.` : "Jeszcze bez oceny."}</p>
+      <p className="offer-why">{job.fit ? job.fit.summary : techMatch(job) != null ? `Jeszcze bez oceny · ${techMatch(job)}% technologii z Twojego CV.` : "Jeszcze bez oceny."}</p>
       {job.skills.length > 0 && (
         <div className="chips">
           {job.skills.slice(0, 4).map((s) => (
@@ -351,23 +365,27 @@ function FlowPanel({ jobs, onTab }: { jobs: Job[]; onTab: (t: AppTab) => void })
   );
 }
 
-function WeekPanel({ jobs, now }: { jobs: Job[]; now: number }) {
-  const weekAgo = new Date(now - 7 * 86_400_000).toISOString().slice(0, 10);
-  const sent = jobs.filter((j) => j.appliedAt && j.appliedAt >= weekAgo).length;
+function WeekPanel({ jobs, now, goal }: { jobs: Job[]; now: number; goal: number }) {
   const f = computeFunnel(jobs, now);
+  const sent = f.weekly.at(-1)!.applied;
   const applied = f.stages.find((s) => s.key === "applied")!.count;
   return (
     <section className="panel side" aria-labelledby="week-h">
       <h2 id="week-h">Ten tydzień</h2>
       <div className="week">
         <div>
-          <b>{sent}</b>
-          <span>{sent === 1 ? "wysłana aplikacja" : "wysłane aplikacje"}</span>
+          <b>
+            {sent} z {goal}
+          </b>
+          <span>{sent >= goal ? "cel osiągnięty" : "wysłane aplikacje"}</span>
         </div>
         <div>
           <b>{f.responseRate != null ? `${Math.round(f.responseRate * 100)}%` : "–"}</b>
           <span>odpowiedzi{applied ? ` (z ${applied})` : ""}</span>
         </div>
+      </div>
+      <div className="flow-track wide" role="progressbar" aria-label="Cel tygodnia" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={Math.min(sent, goal)}>
+        <span style={{ width: `${Math.min(100, (sent / Math.max(1, goal)) * 100)}%` }} />
       </div>
     </section>
   );

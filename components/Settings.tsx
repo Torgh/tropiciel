@@ -7,6 +7,7 @@ import {
   CONTRACT_LABEL,
   SENIORITIES,
   SENIORITY_LABEL,
+  WEEKLY_GOAL,
   WORK_MODE_LABEL,
   type Contract,
   type Profile,
@@ -30,6 +31,8 @@ interface Form {
   minMonthlyPln: string;
   about: string;
   targets: string;
+  weeklyGoal: string;
+  morning: NonNullable<Profile["morning"]>;
   workModes: WorkMode[];
   seniority: Seniority[];
   contracts: Contract[];
@@ -46,6 +49,8 @@ const toForm = (p: ProfileView): Form => ({
   minMonthlyPln: p.minMonthlyPln ? String(p.minMonthlyPln) : "",
   about: p.about ?? "",
   targets: (p.targetCompanies ?? []).map((t) => [t.name, t.careersUrl].filter(Boolean).join(" | ")).join("\n"),
+  weeklyGoal: String(p.weeklyGoal ?? WEEKLY_GOAL),
+  morning: { packages: 3, ...p.morning },
   workModes: p.workModes,
   seniority: p.seniority,
   contracts: p.contracts,
@@ -110,6 +115,8 @@ export function Settings() {
           contracts: form.contracts,
           sources: form.sources,
           targetCompanies: parseTargets(form.targets, profile?.targetCompanies),
+          weeklyGoal: Math.max(1, Math.round(Number(form.weeklyGoal)) || WEEKLY_GOAL),
+          morning: form.morning,
         }),
       });
       setProfile(p);
@@ -275,6 +282,28 @@ export function Settings() {
           <label className="field">
             <span>Firmy</span>
             <input type="text" value={form.excludeCompanies} onChange={(e) => set("excludeCompanies", e.target.value)} placeholder="Firma X, Firma Y" />
+          </label>
+        </div>
+
+        <div className="panel">
+          <h2>Rytm pracy</h2>
+          <label className="field">
+            <span>Cel: ile aplikacji tygodniowo</span>
+            <input type="number" min={1} max={50} value={form.weeklyGoal} onChange={(e) => set("weeklyGoal", e.target.value)} />
+          </label>
+          <div className="field">
+            <span>Rano, po automatycznym skanie</span>
+            <div className="checks">
+              <label>
+                <input type="checkbox" checked={!!form.morning.claude} onChange={(e) => set("morning", { ...form.morning, claude: e.target.checked })} />
+                Claude ocenia nowe oferty i przygotowuje pakiety dla najlepszych
+              </label>
+            </div>
+            <small className="muted">Zużywa limit Twojego Claude Code. Działa z harmonogramem Windows (scripts/windows/install.ps1). Niczego nie wysyła do firm.</small>
+          </div>
+          <label className="field">
+            <span>Najwyżej ile pakietów dziennie</span>
+            <input type="number" min={0} max={5} disabled={!form.morning.claude} value={form.morning.packages ?? 3} onChange={(e) => set("morning", { ...form.morning, packages: Math.max(0, Math.min(5, Number(e.target.value) || 0)) })} />
           </label>
         </div>
 

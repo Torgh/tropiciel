@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ago } from "@/lib/format";
-import { compareJobs, staleness, type SkillSource } from "@/lib/jobs";
+import { compareJobs, staleness, type SkillSource, techMatch } from "@/lib/jobs";
 import { bestOnHand, formatOnHand, onHandRange, type B2bSettings } from "@/lib/pay";
 import { bestMonthly, formatSalary } from "@/lib/salary";
 import { SOURCE_LABEL, SOURCES, WORK_MODE_LABEL, type CompanyInfo, type Job, type SourceId } from "@/lib/types";
@@ -157,7 +157,7 @@ export function Inbox({ jobs, skills, cvHash, companies, pay, onUpdate, onReload
                 setMobileOpen(true);
               }}
             >
-              <ScoreRing fit={j.fit} stack={j.stackMatch} size={38} />
+              <ScoreRing fit={j.fit} stack={techMatch(j)} size={38} />
               <div className="row-main">
                 <div className="row-title">
                   {j.starred && <span className="star">★ </span>}

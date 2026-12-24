@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ago } from "@/lib/format";
-import { reasonGroup as group, TITLE_MISMATCH } from "@/lib/jobs";
+import { NEARBY, reasonGroup as group, TITLE_MISMATCH } from "@/lib/jobs";
 import { formatSalary } from "@/lib/salary";
 import { SOURCE_LABEL, WORK_MODE_LABEL, type SkippedOffer } from "@/lib/types";
 import { api } from "./api";
@@ -26,7 +26,7 @@ export function Skipped() {
   const groups = useMemo(() => {
     const m = new Map<string, number>();
     for (const s of list ?? []) m.set(group(s.reason), (m.get(group(s.reason)) ?? 0) + 1);
-    return [...m].sort((a, b) => Number(a[0] === TITLE_MISMATCH) - Number(b[0] === TITLE_MISMATCH) || b[1] - a[1]);
+    return [...m].sort((a, b) => Number(b[0] === NEARBY) - Number(a[0] === NEARBY) || Number(a[0] === TITLE_MISMATCH) - Number(b[0] === TITLE_MISMATCH) || b[1] - a[1]);
   }, [list]);
   const active = reason ?? groups[0]?.[0];
   const q = query.trim().toLowerCase();

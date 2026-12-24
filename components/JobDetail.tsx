@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { followUpState } from "@/lib/followup";
 import { ago, localDay } from "@/lib/format";
-import { ACTIVE, companyResearch, matchedSkills, staleness, type SkillSource } from "@/lib/jobs";
+import { ACTIVE, companyResearch, matchedSkills, staleness, type SkillSource, techMatch } from "@/lib/jobs";
 import { formatOnHand, onHandRange, type B2bSettings } from "@/lib/pay";
 import { formatSalary } from "@/lib/salary";
 import {
@@ -203,10 +203,10 @@ export function JobDetail({ job, mode, skills, cvHash, companies, pay, onUpdate,
         <div className="tab-body">
           <section className="box fit">
             <div className="box-head">
-              <ScoreRing fit={fit} stack={job.stackMatch} size={46} />
+              <ScoreRing fit={fit} stack={techMatch(job)} size={46} />
               <div>
                 <h3>{fit ? VERDICT_LABEL[fit.verdict] : "Jeszcze bez oceny"}</h3>
-                <div className="muted small">{fit ? `Ocena Claude · ${ago(fit.ratedAt)}` : job.stackMatch != null ? `${job.stackMatch}% wymaganych technologii jest w Twoim CV` : "Brak listy technologii w ofercie"}</div>
+                <div className="muted small">{fit ? `Ocena Claude · ${ago(fit.ratedAt)}` : techMatch(job) != null ? `${techMatch(job)}% wymaganych technologii jest w Twoim CV` : "Brak listy technologii w ofercie"}</div>
               </div>
             </div>
             {fit ? (

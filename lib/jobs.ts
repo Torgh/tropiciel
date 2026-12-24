@@ -138,9 +138,11 @@ function inOrder(title: string[], phrase: string[]): boolean {
 }
 
 export const TITLE_MISMATCH = "tytuł nie pasuje do fraz";
+/** Turned away only by the work mode, though it is in the user's city. */
+export const NEARBY = "Twoje miasto, inny tryb pracy";
 
 /** "lokalizacja Kraków (hybrid)" and "lokalizacja Warszawa (hybrid)" are one kind of reason. */
-export const reasonGroup = (reason: string) => reason.replace(/^(lokalizacja|poza Polską) .*$/, "$1");
+export const reasonGroup = (reason: string) => reason.replace(/^(lokalizacja|poza Polską|Twoje miasto, inny tryb pracy) .*$/, "$1");
 
 /**
  * Why an offer should not even reach the board, or undefined to keep it. `keywords` (the scan's phrases) also
@@ -159,6 +161,10 @@ export function filterReason(input: JobInput, profile: Profile, opts: { keywords
   const seniority = input.seniority ?? seniorityFrom(input.title);
   if (seniority && profile.seniority.length && !profile.seniority.includes(seniority)) return `poziom ${seniority}`;
   if (input.workMode && profile.workModes.length && !profile.workModes.includes(input.workMode)) {
+    // In the user's own city the mode is worth a second look, unless something else is wrong with the offer too.
+    const loc = fold(input.location ?? "");
+    const own = [...profile.locations, ...Object.values(profile.modeLocations ?? {}).flat()].find((c) => fold(c) && loc.includes(fold(c)));
+    if (own) return filterReason({ ...input, workMode: "remote" }, { ...profile, workModes: [] }, opts) ?? `${NEARBY} (${input.workMode})`;
     return `tryb ${input.workMode}`;
   }
   if (input.workMode !== "remote" && input.location) {
@@ -290,7 +296,7 @@ export function sendQueue(jobs: Job[], now = Date.now(), limit = QUEUE_SIZE): Qu
       const age = (now - Date.parse(job.firstPublishedAt ?? job.publishedAt ?? job.foundAt)) / 86_400_000;
       const ready = !!job.documents?.cv;
       const why: string[] = [];
-      let points = job.fit?.score ?? job.stackMatch ?? 40;
+      let points = expectedScore(job);
       if (left != null && left <= 3) {
         points += 40;
         why.push(left < 1 ? "wygasa dziś" : `wygasa za ${Math.ceil(left)} dni`);
@@ -333,15 +339,24 @@ export function targetsToCheck(targets: TargetCompany[] | undefined, now = Date.
   return (targets ?? []).filter((t) => !careersApi(t.careersUrl) && (!t.checkedAt || now - Date.parse(t.checkedAt) >= TARGET_CHECK_DAYS * 86_400_000));
 }
 
-/** Board order inside a column: Claude's score, then the stack match, then the newest. */
+/**
+ * The stack match as a sign of fit. For a manager of engineers it says little (offers list the team's tools, not the
+ * job), so there it is not shown or counted.
+ */
+export const techMatch = (job: Pick<Job, "title" | "stackMatch">): number | undefined => (leadershipLevel(job.title) ? undefined : job.stackMatch);
+
+/** Claude's score, or a cautious guess for an offer not rated yet: never above a good rating, never below a weak one. */
+export function expectedScore(job: Pick<Job, "title" | "stackMatch" | "fit">): number {
+  if (job.fit) return job.fit.score;
+  if (leadershipLevel(job.title)) return 50;
+  return job.stackMatch == null ? 40 : 30 + job.stackMatch * 0.3;
+}
+
+/** Board order inside a column: Claude's score (a guess for the unrated), then the newest. */
 export function compareJobs(a: Job, b: Job): number {
   if (!!a.starred !== !!b.starred) return a.starred ? -1 : 1;
-  const fa = a.fit?.score ?? -1;
-  const fb = b.fit?.score ?? -1;
-  if (fa !== fb) return fb - fa;
-  const ma = a.stackMatch ?? -1;
-  const mb = b.stackMatch ?? -1;
-  if (ma !== mb) return mb - ma;
+  const diff = expectedScore(b) - expectedScore(a);
+  if (diff) return diff;
   return (b.publishedAt ?? b.foundAt).localeCompare(a.publishedAt ?? a.foundAt);
 }
 
