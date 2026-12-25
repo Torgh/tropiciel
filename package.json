@@ -13,6 +13,7 @@
     "refilter": "bun scripts/refilter.ts",
     "demo": "bun scripts/demo.ts",
     "demo:clear": "bun scripts/demo.ts --clear",
+    "restore": "bun scripts/restore.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",

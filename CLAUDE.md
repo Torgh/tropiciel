@@ -45,4 +45,5 @@ Formerly JobDeck: `JOBDECK_HOME`, `~/.jobdeck` and the old localStorage keys are
   to the local version); Dependabot weekly. PRs target `main`; GitHub deletes the branch after merge. The repo is
   public; ruleset `protect-main` (as in TripDeck): `main` only via PR with the CI check green, no force-push or
   deletion (admins may bypass).
+- `updateDb` / `updateProfile` keep earlier versions in `kopie/` (`snapshot` in `lib/server/store.ts`, `bun run restore`).
 - `bun run check` before committing. Personal data (CV, offers) never goes into the repo.

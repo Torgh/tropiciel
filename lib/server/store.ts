@@ -10,6 +10,7 @@ import { DEFAULT_PROFILE, type Db, type Profile, type SkippedOffer } from "../ty
  *   profile.json  search settings + CV text
  *   skipped.json  offers the last scans filtered out, with the reason
  *   cv/           the uploaded CV file
+ *   kopie/        earlier versions of jobs.json and profile.json (snapshot, restoreSnapshot)
  * The web app and the MCP server both read and write it, so every write takes a lock file.
  */
 export function dataDir(): string {
@@ -54,6 +55,54 @@ function writeJson(name: string, data: unknown) {
   }
 }
 
+const SNAPSHOT_MS = 4 * 3_600_000;
+const SNAPSHOTS_KEPT = 30;
+const SNAPSHOT_NAME = /^(jobs|profile)-(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z)\.json$/;
+type Snapshotted = "jobs" | "profile";
+
+const snapshotTime = (name: string) => Date.parse(name.match(SNAPSHOT_NAME)![2].replace(/T(\d\d)-(\d\d)-(\d\d)-(\d+)Z/, "T$1:$2:$3.$4Z"));
+
+/** The kept versions of a file, newest first. */
+export function snapshots(kind: Snapshotted): { name: string; at: number }[] {
+  const dir = file("kopie");
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir)
+    .filter((n) => n.match(SNAPSHOT_NAME)?.[1] === kind)
+    .map((name) => ({ name, at: snapshotTime(name) }))
+    .sort((a, b) => b.at - a.at);
+}
+
+/**
+ * Keeps the file as it was before a change, at most once in a few hours (always with `force`). Call it under the lock.
+ * A failed copy (full disk) must not stop the user's own change.
+ */
+function snapshot(kind: Snapshotted, force = false, now = Date.now()) {
+  try {
+    const source = file(`${kind}.json`);
+    const kept = snapshots(kind);
+    if (!fs.existsSync(source) || (!force && kept[0] && now - kept[0].at < SNAPSHOT_MS)) return;
+    fs.mkdirSync(file("kopie"), { recursive: true });
+    fs.copyFileSync(source, path.join(file("kopie"), `${kind}-${new Date(now).toISOString().replace(/[:.]/g, "-")}.json`));
+    for (const old of kept.slice(SNAPSHOTS_KEPT - 1)) fs.rmSync(path.join(file("kopie"), old.name), { force: true });
+  } catch (e) {
+    console.error(`Tropiciel: nie udało się zapisać kopii ${kind}.json: ${(e as Error).message}`);
+  }
+}
+
+/** Puts a kept version back; the current file is kept first, so this can be undone the same way. */
+export async function restoreSnapshot(name: string): Promise<void> {
+  const kind = name.match(SNAPSHOT_NAME)?.[1] as Snapshotted | undefined;
+  if (!kind || !snapshots(kind).some((s) => s.name === name)) throw new Error(`Nie ma kopii "${name}".`);
+  await withLock(() => {
+    const data = JSON.parse(fs.readFileSync(path.join(file("kopie"), name), "utf8")) as { version?: number };
+    // A higher version than now, so that an open board notices the change.
+    if (kind === "jobs") data.version = Math.max(data.version ?? 0, readDb().version ?? 0) + 1;
+    snapshot(kind, true);
+    writeJson(`${kind}.json`, data);
+  });
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Cross-process lock: one writer at a time across the web app, the MCP server and the scan script. */
@@ -94,6 +143,7 @@ export async function updateDb<T>(fn: (db: Db) => T | Promise<T>): Promise<T> {
     const db = readDb();
     const result = await fn(db);
     db.version = (db.version ?? 0) + 1;
+    snapshot("jobs");
     writeJson("jobs.json", db);
     return result;
   });
@@ -118,6 +168,7 @@ export async function updateProfile(fn: (p: Profile) => void): Promise<Profile> 
     const p = readProfile();
     fn(p);
     p.updatedAt = new Date().toISOString();
+    snapshot("profile");
     writeJson("profile.json", p);
     return p;
   });
