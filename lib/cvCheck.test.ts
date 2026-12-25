@@ -24,6 +24,10 @@ describe("CV check", () => {
     expect(figuresOf("20 000 zł, 1,5 roku, 10–15 osób, 2010-2012, +48 600 000 000, https://x.dev/123, C1, B2B, v2")).toEqual(["20000", "1.5", "10", "15", "2010", "2012"]);
   });
 
+  it("reads the year of a date and thousands with a comma", () => {
+    expect(figuresOf("03.2018-05.2021, 15.03.2022, 04/2023, 1,000 USD, 99,9%")).toEqual(["2018", "2021", "2022", "2023", "1000", "99.9"]);
+  });
+
   it("points at figures the user's own CV does not have", () => {
     const c = check(`${HEAD}- Zespół 14-osobowy od 2021, budżet 20 000 zł\n- Wydania szybsze o 40%`);
     expect(c.newFigures).toEqual([{ figure: "40", line: "Wydania szybsze o 40%" }]);
