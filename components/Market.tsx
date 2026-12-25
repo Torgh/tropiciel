@@ -403,7 +403,7 @@ function EffectSection({ effect }: { effect: Effectiveness }) {
       </div>
       {effect.rejections.length > 0 && (
         <p>
-          <b>Odmowy:</b> {effect.rejections.map((r) => `${r.label.toLowerCase()}: ${r.count}`).join(", ")}.
+          <b>Odmowy:</b> {effect.rejections.map((r) => `${r.label[0].toLowerCase()}${r.label.slice(1)}: ${r.count}`).join(", ")}.
           {effect.reasons.length > 0
             ? ` Powody: ${effect.reasons.map((r) => `${REJECT_LABEL[r.reason].toLowerCase()} (${r.count})`).join(", ")}.`
             : " Gdy firma poda powód, wybierz go na karcie odrzuconej oferty."}

@@ -1808,7 +1808,7 @@ a.rating:hover {
 .stale.ghost {
   color: var(--partial);
 }
-.viz-two.effect {
+.viz-two.tight.effect {
   align-items: start;
 }
 .offers-table {
