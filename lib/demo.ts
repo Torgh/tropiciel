@@ -57,6 +57,7 @@ function build(now: number): { jobs: Job[]; companies: Record<string, CompanyInf
       title: "Senior Java Developer", company: "Northwind (test)", workMode: "remote", seniority: "senior", salaries: [b2b(24000, 28000)],
       skills: ["Java", "Spring Boot", "Kafka", "Kubernetes"],
       fit: fit(86, "6 lat Javy i Springa pokrywa core, Kafka z obecnego projektu. Brakuje Kubernetesa.", ["Java + Spring 6 lat", "Kafka w produkcji"], ["Kubernetes – nie widać w CV"]),
+      documents: { cv: doc("# Imię Nazwisko\n\nCV testowe przygotowane rano, zanim oferta została wybrana.\n\n## Doświadczenie\n- Przykładowy punkt", "nacisk na technologię") },
     }),
     job({
       title: "Backend Engineer (Kotlin)", company: "Fabrikam (test)", workMode: "hybrid", location: "Wrocław", seniority: "mid", salaries: [uop(21000, 25000)],

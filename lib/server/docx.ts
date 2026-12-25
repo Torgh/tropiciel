@@ -1,13 +1,13 @@
 import { AlignmentType, BorderStyle, Document, ExternalHyperlink, HeadingLevel, Packer, Paragraph, TextRun } from "docx";
-import { parseMarkdown, type Inline } from "../markdown";
+import { isConsent, parseMarkdown, type Inline } from "../markdown";
 
 const FONT = "Calibri";
 
-function runs(content: Inline[]) {
+function runs(content: Inline[], size?: number) {
   return content.map((i) =>
     i.href
       ? new ExternalHyperlink({ link: i.href, children: [new TextRun({ text: i.text, style: "Hyperlink", font: FONT })] })
-      : new TextRun({ text: i.text, bold: i.bold, italics: i.italic, font: FONT }),
+      : new TextRun({ text: i.text, bold: i.bold, italics: i.italic, font: FONT, size }),
   );
 }
 
@@ -28,7 +28,7 @@ export async function markdownToDocx(md: string, title: string): Promise<Uint8Ar
         }),
       );
     } else if (b.type === "paragraph") {
-      children.push(new Paragraph({ spacing: { after: 120 }, children: runs(b.content) }));
+      children.push(new Paragraph({ spacing: { after: 120 }, children: runs(b.content, isConsent(b.content) ? 15 : undefined) }));
     } else if (b.type === "list") {
       for (const item of b.items) children.push(new Paragraph({ bullet: { level: 0 }, spacing: { after: 40 }, children: runs(item) }));
     } else {

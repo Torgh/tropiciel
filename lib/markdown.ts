@@ -70,6 +70,11 @@ export function parseMarkdown(md: string): Block[] {
   return blocks;
 }
 
+/** The consent to data processing at the end of a CV: printed small, so that it does not take a page of its own. */
+export function isConsent(content: Inline[]): boolean {
+  return /2016\/679|\bRODO\b|\bGDPR\b/.test(content.map((i) => i.text).join(""));
+}
+
 /** Plain text, e.g. for copying into an application form. */
 export function markdownToText(md: string): string {
   return parseMarkdown(md)
