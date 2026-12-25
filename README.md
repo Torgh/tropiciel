@@ -175,6 +175,8 @@ jako nieaktualne.
   Research starszy niż 60 dni jest proponowany ponownie.
 - **Dopasuj CV** – przycisk przy ofercie i nad kolejką „Wyślij dziś”. Claude Code przygotowuje pakiet w tle (zużywa limit Twojego Claude Code,
   niczego nie wysyła), a tablica pokazuje, kiedy jest gotowy. Zmiany w gotowym CV robisz sam albo w rozmowie z Claude.
+- **Wyślij** – jedna strona na jedną aplikację: kontrola CV, „Kogo tam znasz?” (wyszukiwarka LinkedIn, prośba o polecenie, przypomnienie
+  za 2 dni), PDF/DOCX, odpowiedzi do skopiowania pojedynczo, zapis wysłania i następna z kolejki. Formularz wypełniasz i wysyłasz sam.
 - **Pakiet aplikacyjny** – „przygotuj pakiet do oferty <id>” (albo do kilku naraz): CV, list, odpowiedzi do
   formularza i krótka wiadomość do rekrutera w jednym kroku, z listą braków i pól do uzupełnienia. Aplikację wysyłasz
   sam(a). Po oznaczeniu **Wysłane** Tropiciel zachowuje wersję, która poszła do firmy, nawet gdy później zmienisz

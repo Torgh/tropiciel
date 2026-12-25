@@ -14,7 +14,7 @@ import { api, type JobUpdate } from "./api";
 import { DemoBanner } from "./DemoData";
 import type { AppTab } from "./Nav";
 import { TailorButton } from "./Tailor";
-import { Icon, ScoreRing, type IconName } from "./ui";
+import { CopyPrompt, Icon, ScoreRing, type IconName } from "./ui";
 
 const TODO_LOOK: Record<Todo["kind"], { icon: IconName; tone: string; action: string }> = {
   next_step: { icon: "calendar", tone: "info", action: "Otwórz" },
@@ -36,7 +36,12 @@ interface Task {
   action?: string;
   onAct?: () => void;
   links?: { label: string; url: string }[];
+  /** A request to copy into Claude instead of an action here. */
+  prompt?: string;
 }
+
+const TARGETS_PROMPT =
+  "Zaproponuj 20-30 firm docelowych do Tropiciela na podstawie mojego CV i profilu: sprawdź w sieci, że zatrudniają na takie role, podaj powód i stronę kariery (najlepiej Greenhouse, Lever albo Ashby). Zapisz tylko te, które zatwierdzę."
 
 /** The todos listed one by one: research is one line, and a waiting offer already in the queue is not repeated. */
 const shownTodos = (todos: Todo[], queue: QueueItem[]) => todos.filter((t) => t.kind !== "research" && !(t.kind === "stuck" && queue.some((q) => q.jobId === t.jobId)));
@@ -48,7 +53,8 @@ export function todayCount(data: Pick<BoardData, "todos" | "jobs" | "now" | "pro
   const targets = targetsToCheck(data.profile.targetCompanies, now).length ? 1 : 0;
   const research = data.todos.some((t) => t.kind === "research") ? 1 : 0;
   const fresh = data.jobs.some((j) => j.status === "new") ? 1 : 0;
-  return shownTodos(data.todos, queue).length + queue.length + research + fresh + targets;
+  const noTargets = data.profile.cvFileName && !data.profile.targetCompanies?.length ? 1 : 0;
+  return shownTodos(data.todos, queue).length + queue.length + research + fresh + targets + noTargets;
 }
 
 const PLURAL = (n: number) => (n === 1 ? "rzecz" : "rzeczy");
@@ -119,6 +125,17 @@ export function Today({
         onReload();
       },
       links: targets.filter((t) => /^https?:\/\//i.test(t.careersUrl ?? "")).map((t) => ({ label: t.name, url: t.careersUrl! })),
+    });
+  }
+  // Applications sent straight to chosen employers answer more often than a portal's list, so an empty list is worth a line.
+  if (data.profile.cvFileName && !data.profile.targetCompanies?.length) {
+    tasks.push({
+      key: "no-targets",
+      icon: "target",
+      tone: "calm",
+      title: "Wybierz 20-30 firm, w których chcesz pracować",
+      sub: "Skan będzie pilnował ich stron kariery. Claude zaproponuje listę, a Ty ją zatwierdzisz.",
+      prompt: TARGETS_PROMPT,
     });
   }
   if (fresh.length) {
@@ -204,6 +221,7 @@ export function Today({
                         t.sub && <div className="task-sub">{t.sub}</div>
                       )}
                     </div>
+                    {t.prompt && <CopyPrompt text={t.prompt} />}
                     {t.action && (
                       <button className="btn" onClick={t.onAct}>
                         {t.action}
@@ -270,9 +288,9 @@ function SendQueue({ queue, jobs, onOpen, onUpdate }: { queue: QueueItem[]; jobs
               </div>
               <div className="task-sub">{[j.company, ...q.why, !q.ready && "brak dopasowanego CV"].filter(Boolean).join(" · ")}</div>
             </div>
-            <a className="btn" href={j.url} target="_blank" rel="noreferrer">
-              Ogłoszenie
-            </a>
+            <Link className="btn primary" href={`/send?id=${j.id}`}>
+              Wyślij
+            </Link>
             <button className="btn yes" onClick={() => onUpdate([j.id], { status: "applied", appliedAt: localDay() }, "Zapisano jako wysłane")}>
               Wysłane
             </button>
