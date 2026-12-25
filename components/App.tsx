@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { agoTime } from "@/lib/format";
+import { agoTime, newOffers } from "@/lib/format";
 import { ACTIVE } from "@/lib/jobs";
 import { paySettings } from "@/lib/pay";
 import { CHANNEL_LABEL, CHANNELS, DISMISS_LABEL, DISMISS_REASONS, SOURCE_LABEL, type SourceId } from "@/lib/types";
@@ -14,48 +14,18 @@ import { TopNav, type AppTab } from "./Nav";
 import { Pipeline } from "./Pipeline";
 import { TailorProvider } from "./Tailor";
 import { Today, todayCount } from "./Today";
+import { useBoardNav } from "./useBoardNav";
 import { Icon } from "./ui";
 
 type Tab = AppTab;
-const TAB_KEY = "tropiciel.tab";
 
 export function App() {
   const { data, error, setError, load, update, undo, undoLast, dismissUndo } = useBoard();
-  const [tab, setTab] = useState<Tab>("today");
+  const { nav, go } = useBoardNav();
   const [scanning, setScanning] = useState(false);
   const [adding, setAdding] = useState(false);
   const [scanMsg, setScanMsg] = useState<React.ReactNode>();
-  /** ?job=<id> opens that offer (Claude links to cards like this). */
-  const [linkedId, setLinkedId] = useState<string>();
-  /** The linked offer and the view it lives in, decided once when the data arrives. */
-  const [linked, setLinked] = useState<{ id: string; view: Tab }>();
-
-  useEffect(() => {
-    // ?tab=pipeline links straight to a view; otherwise the last one used.
-    const params = new URLSearchParams(window.location.search);
-    let saved: string | null = params.get("tab");
-    const job = params.get("job");
-    if (job) setTimeout(() => setLinkedId(job), 0);
-    try {
-      saved ??= localStorage.getItem(TAB_KEY) ?? localStorage.getItem("jobdeck.tab");
-    } catch {
-      /* storage blocked */
-    }
-    if (saved === "pipeline" || saved === "inbox" || saved === "today") {
-      const t: Tab = saved;
-      setTimeout(() => setTab(t), 0);
-    }
-  }, []);
-
-  const choose = (t: Tab) => {
-    setTab(t);
-    setLinked(undefined);
-    try {
-      localStorage.setItem(TAB_KEY, t);
-    } catch {
-      /* storage blocked */
-    }
-  };
+  const choose = (tab: Tab) => go({ tab });
 
   useEffect(() => {
     if (!undo) return;
@@ -71,7 +41,7 @@ export function App() {
       const errs = r.results.filter((s) => s.error).map((s) => `${SOURCE_LABEL[s.source]}: ${s.error}`);
       setScanMsg(
         <>
-          Dodano {r.added} nowych ofert. <Link href="/skipped">Odfiltrowano {r.skipped}</Link>
+          Dodano: {newOffers(r.added)}. <Link href="/skipped">Odfiltrowano {r.skipped}</Link>
           {r.reasons.length > 0 && ` (${r.reasons.slice(0, 4).map((x) => `${x.reason}: ${x.count}`).join(", ")})`}.{errs.length > 0 && ` Uwaga: ${errs.join("; ")}`}
         </>,
       );
@@ -85,13 +55,18 @@ export function App() {
   };
 
   const jobs = data?.jobs ?? [];
-  if (linkedId && data) {
-    // New offers are in the inbox, the rest on the pipeline. Derived once, during render.
-    const job = jobs.find((j) => j.id === linkedId);
-    setLinkedId(undefined);
-    if (job) setLinked({ id: job.id, view: job.status === "new" ? "inbox" : "pipeline" });
-  }
-  const view: Tab = linked?.view ?? tab;
+  /** New offers are in the inbox, the rest on the pipeline. */
+  const homeOf = (id: string): Tab | undefined => {
+    const status = jobs.find((j) => j.id === id)?.status;
+    return status && (status === "new" ? "inbox" : "pipeline");
+  };
+  const view: Tab = nav.tab ?? (nav.job ? homeOf(nav.job) : undefined) ?? "today";
+  // A link with only an offer gets its view once, so that deciding on the offer does not switch it.
+  const openLink = nav.job && !nav.tab && data ? view : undefined;
+  useEffect(() => {
+    if (openLink) go({ tab: openLink, job: nav.job }, true);
+  }, [openLink, nav.job, go]);
+  const select = (id: string | undefined, step = false) => go({ tab: view, job: id }, !step);
   const newCount = jobs.filter((j) => j.status === "new").length;
   const activeCount = jobs.filter((j) => ACTIVE.includes(j.status)).length;
   const skills = data ? { skills: data.profile.skills, cv: data.profile.cvText ? { text: data.profile.cvText, hash: data.profile.cvHash } : undefined } : undefined;
@@ -100,8 +75,8 @@ export function App() {
   const pay = useMemo(() => paySettings(payProfile), [payProfile]);
 
   const openJob = (id: string) => {
-    const job = jobs.find((j) => j.id === id);
-    if (job) setLinked({ id: job.id, view: job.status === "new" ? "inbox" : "pipeline" });
+    const tab = homeOf(id);
+    if (tab) go({ tab, job: id });
   };
 
   return (
@@ -141,20 +116,21 @@ export function App() {
           onClose={() => setAdding(false)}
           onAdded={async (id) => {
             await load();
-            setLinkedId(id);
+            go({ job: id });
           }}
         />
       )}
 
       <main className="content">
+        {view !== "today" && <h1 className="sr-only">{view === "inbox" ? "Skrzynka" : "Pipeline"}</h1>}
         {!data ? (
           <div className="placeholder">Wczytuję…</div>
         ) : view === "today" ? (
           <Today data={data} pay={pay} onOpen={openJob} onTab={choose} onUpdate={update} onReload={load} onboarding={<Onboarding data={data} onScan={runScan} scanning={scanning} onSaved={load} />} />
         ) : view === "inbox" ? (
           <Inbox
-            key={linked?.id}
-            initialId={linked?.id}
+            selectedId={nav.job}
+            onSelect={select}
             jobs={jobs}
             skills={skills}
             cvHash={data.profile.cvHash}
@@ -171,7 +147,7 @@ export function App() {
             }
           />
         ) : (
-          <Pipeline key={linked?.id} initialId={linked?.id} jobs={jobs} skills={skills} cvHash={data.profile.cvHash} companies={companies} pay={pay} onUpdate={update} onReload={load} />
+          <Pipeline openId={nav.job} onOpen={select} jobs={jobs} skills={skills} cvHash={data.profile.cvHash} companies={companies} pay={pay} onUpdate={update} onReload={load} />
         )}
       </main>
 

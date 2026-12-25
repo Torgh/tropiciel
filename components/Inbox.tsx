@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ago } from "@/lib/format";
+import { ago, newOffers } from "@/lib/format";
 import { compareJobs, staleness, type SkillSource, techMatch } from "@/lib/jobs";
 import { bestOnHand, formatOnHand, onHandRange, type B2bSettings } from "@/lib/pay";
 import { bestMonthly, formatSalary } from "@/lib/salary";
@@ -35,19 +35,19 @@ interface Props {
   onReload: () => void;
   onUndo: () => void;
   empty: React.ReactNode;
-  initialId?: string;
+  selectedId?: string;
+  /** `step`: Back returns from it (opening the offer over the list on a phone). */
+  onSelect: (id: string | undefined, step?: boolean) => void;
 }
 
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
 
 /** New offers as a list beside the open one: sort them out quickly, by mouse or keyboard. */
-export function Inbox({ jobs, skills, cvHash, companies, pay, onUpdate, onReload, onUndo, empty, initialId }: Props) {
+export function Inbox({ jobs, skills, cvHash, companies, pay, onUpdate, onReload, onUndo, empty, selectedId, onSelect }: Props) {
   const [query, setQuery] = useState("");
   const [source, setSource] = useState<SourceId | "">("");
   const [rated, setRated] = useState<"all" | "rated" | "unrated">("all");
   const [sort, setSort] = useState<Sort>("best");
-  const [selectedId, setSelectedId] = useState<string | undefined>(initialId);
-  const [mobileOpen, setMobileOpen] = useState(false);
   const search = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -69,7 +69,7 @@ export function Inbox({ jobs, skills, cvHash, companies, pay, onUpdate, onReload
     if (!list.length) return;
     const i = Math.max(0, list.findIndex((j) => j.id === selected?.id));
     const next = list[Math.min(list.length - 1, Math.max(0, i + delta))];
-    setSelectedId(next.id);
+    onSelect(next.id);
     listRef.current?.querySelector(`[data-id="${next.id}"]`)?.scrollIntoView({ block: "nearest" });
   };
 
@@ -78,14 +78,14 @@ export function Inbox({ jobs, skills, cvHash, companies, pay, onUpdate, onReload
     if (!selected) return;
     const i = list.findIndex((j) => j.id === selected.id);
     const next = list[i + 1] ?? list[i - 1];
-    setSelectedId(next?.id);
+    onSelect(next?.id);
     onUpdate([selected.id], patch, label);
   };
 
-  // A linked offer (?job=) may be far down the list: bring it into view once.
+  // An offer opened from a link may be far down the list.
   useEffect(() => {
-    if (initialId) listRef.current?.querySelector(`[data-id="${initialId}"]`)?.scrollIntoView({ block: "center" });
-  }, [initialId]);
+    if (selectedId) listRef.current?.querySelector(`[data-id="${selectedId}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [selectedId]);
 
   const keys = useRef<(e: KeyboardEvent) => void>(undefined);
   useEffect(() => {
@@ -117,7 +117,7 @@ export function Inbox({ jobs, skills, cvHash, companies, pay, onUpdate, onReload
   const newCount = jobs.filter((j) => j.status === "new").length;
 
   return (
-    <div className={`inbox${mobileOpen && selected ? " show-detail" : ""}`}>
+    <div className={`inbox${selectedId && selected ? " show-detail" : ""}`}>
       <div className="inbox-list">
         <div className="filters">
           <input ref={search} type="search" placeholder="Szukaj…  /" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -143,7 +143,7 @@ export function Inbox({ jobs, skills, cvHash, companies, pay, onUpdate, onReload
             </select>
           </div>
           <div className="muted small">
-            {list.length === newCount ? `${newCount} nowych ofert` : `${list.length} z ${newCount} nowych ofert`} · <Link href="/skipped">odfiltrowane przez skan</Link>
+            {list.length === newCount ? newOffers(newCount) : `${list.length} z ${newCount} ${newCount === 1 ? "nowej oferty" : "nowych ofert"}`} · <Link href="/skipped">odfiltrowane przez skan</Link>
           </div>
         </div>
         <div className="rows" ref={listRef}>
@@ -152,10 +152,7 @@ export function Inbox({ jobs, skills, cvHash, companies, pay, onUpdate, onReload
               key={j.id}
               data-id={j.id}
               className={`row${selected?.id === j.id ? " selected" : ""}`}
-              onClick={() => {
-                setSelectedId(j.id);
-                setMobileOpen(true);
-              }}
+              onClick={() => onSelect(j.id, !selectedId)}
             >
               <ScoreRing fit={j.fit} stack={techMatch(j)} size={38} />
               <div className="row-main">
@@ -198,7 +195,7 @@ export function Inbox({ jobs, skills, cvHash, companies, pay, onUpdate, onReload
             companies={companies}
             pay={pay}
             onReload={onReload}
-            onClose={() => setMobileOpen(false)}
+            onClose={() => onSelect(undefined, true)}
             onUpdate={(patch, label) => (label ? decide(patch, label) : onUpdate([selected.id], patch))}
           />
         ) : (

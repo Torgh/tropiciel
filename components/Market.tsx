@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { MIN_SAMPLE, type Effectiveness, type EffectRow, type Funnel, type Insights, type SalaryBand } from "@/lib/insights";
-import { ago } from "@/lib/format";
+import { ago, plural } from "@/lib/format";
 import { CHANNEL_LABEL, DISMISS_LABEL, REJECT_LABEL, SENIORITY_LABEL, SOURCE_LABEL, type LearningPlan, type Seniority } from "@/lib/types";
 import { api } from "./api";
 import { TopNav } from "./Nav";
@@ -40,6 +40,7 @@ export function Market() {
     <>
       <TopNav active="insights" />
       <div className="page wide viz-root">
+        <h1>Rynek</h1>
         <div className="viz-filters">
           <div className="seg">
             {[
@@ -275,7 +276,7 @@ function SalaryChart({ bands, minMonthly }: { bands: SalaryBand[]; minMonthly: n
                         <br />
                         połowa ofert: {k(b.p25)}–{k(b.p75)}
                         <br />
-                        {b.n} ofert
+                        {b.n} {plural(b.n, "oferta", "oferty", "ofert")}
                       </span>
                     </span>
                   </div>

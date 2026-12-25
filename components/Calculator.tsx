@@ -69,6 +69,7 @@ export function Calculator() {
     <>
       <TopNav active="calculator" />
       <div className="page wide">
+        <h1>Kalkulator „na rękę”</h1>
         <div className="panel">
           <div className="calc-inputs">
             <label className="field">

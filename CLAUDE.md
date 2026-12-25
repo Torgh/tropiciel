@@ -29,6 +29,7 @@ Formerly JobDeck: `JOBDECK_HOME`, `~/.jobdeck` and the old localStorage keys are
   Events carry their own time: `logEvents` dates the status change by the message, not by when it was logged.
 - The scheduled run may happen several times a day: packages and the plan come from the first good one, later ones only tell
   about `hotOffers()` (new, published within 2 days, rated 75+).
+- The view and the open offer live in the address (`components/useBoardNav.ts`); `Inbox` and `Pipeline` are controlled by it.
 - `sendQueue()` in `lib/jobs.ts` = "Wyślij dziś". Moving a card to applied freezes its documents in `job.sent`.
   Fields the user edits in place (`NextStep`, `Notes`, `ContactBox`) keep only a draft while typing: Claude may change the
   card meanwhile, and a stale copy must not overwrite it.
