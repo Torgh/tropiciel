@@ -1152,6 +1152,76 @@ a.rating:hover {
   font: 13px/1.5 ui-monospace, "Cascadia Mono", monospace;
 }
 
+/* ───────── CV check and comparison ───────── */
+.cv-check {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+  padding: 12px 14px;
+  margin: 12px 0;
+}
+.cv-check-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+.cv-check h4 {
+  margin: 0 0 6px;
+}
+.chip.add {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+.compare {
+  max-width: 1300px;
+  margin: 0 auto;
+  padding: 24px 20px 60px;
+}
+.compare header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+.compare h1,
+.compare header p {
+  margin: 0;
+}
+.compare-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+.compare-cols section {
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.compare-own {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mark-figure {
+  background: var(--accent-soft);
+  outline: 1px solid var(--accent);
+  border-radius: 3px;
+}
+.mark-wording {
+  text-decoration: underline dotted var(--accent) 2px;
+  text-underline-offset: 3px;
+}
+.mark-note {
+  color: var(--accent);
+}
+@media (max-width: 800px) {
+  .compare-cols {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ───────── print view (CV / cover letter → PDF) ───────── */
 .print-page {
   min-height: 100vh;

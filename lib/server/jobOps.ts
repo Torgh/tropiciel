@@ -252,7 +252,7 @@ export function logEvents(events: EventInput[], checkedUntil?: string, by: JobEv
  * Everything an application needs in one go: tailored CV, cover letter, answers to the form's usual questions and a short
  * message to the recruiter. The card moves to "Aplikuję"; one still in the inbox stays there, as the user has not picked it.
  */
-export function savePackage(jobId: string, docs: Partial<Record<"cv" | "letter" | "answers" | "message", string>>, language?: AppDoc["language"], variant?: string): Promise<Job> {
+export function savePackage(jobId: string, docs: Partial<Record<"cv" | "letter" | "answers" | "message", string>>, language?: AppDoc["language"], variant?: string, keywords?: string[]): Promise<Job> {
   return updateDb((db) => {
     const job = db.jobs[jobId];
     if (!job) throw new NotFound(`Nie ma oferty o id "${jobId}".`);
@@ -261,6 +261,7 @@ export function savePackage(jobId: string, docs: Partial<Record<"cv" | "letter" 
       const text = docs[kind]?.trim();
       if (text) job.documents = { ...job.documents, [kind]: { markdown: text, updatedAt: now, language: language ?? job.documents?.[kind]?.language } };
     }
+    if (keywords) job.keywords = [...new Set(keywords.map((k) => k.trim()).filter(Boolean))].slice(0, 25);
     if (job.documents?.cv && variant?.trim()) job.documents.cv.variant = variant.trim();
     applyPatch(job, job.status === "interesting" ? { status: "applying" } : {}, now, "claude");
     return job;

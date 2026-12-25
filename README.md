@@ -177,6 +177,8 @@ jako nieaktualne.
   formularza i krótka wiadomość do rekrutera w jednym kroku, z listą braków i pól do uzupełnienia. Aplikację wysyłasz
   sam(a). Po oznaczeniu **Wysłane** Tropiciel zachowuje wersję, która poszła do firmy, nawet gdy później zmienisz
   dokument.
+- **Kontrola CV** – przy dopasowanym CV widać długość, puste pola, zgubione dane kontaktowe, liczby, których nie ma w Twoim CV, oraz słowa
+  z ogłoszenia: które są, które możesz dodać (masz je w swoim CV) i które są prawdziwym brakiem. **Porównaj z Twoim CV** pokazuje oba obok siebie.
 - **Stałe odpowiedzi** – w Ustawieniach wpisujesz raz oczekiwania, okres wypowiedzenia, prawo do pracy itp. Claude używa ich w każdym
   pakiecie, a czego tam nie ma, zostawia jako „[do uzupełnienia]”.
 - **Czy oferta żyje** – Tropiciel pyta Just Join IT, No Fluff Jobs i Bulldogjob (rano albo `check_offers`): zdjęte nowe

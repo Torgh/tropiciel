@@ -256,6 +256,8 @@ export interface Job {
   events?: JobEvent[];
   /** CV, cover letter and interview preparation tailored for this offer. */
   documents?: Partial<Record<DocKind, AppDoc>>;
+  /** What the offer asks for, in its own words, picked by Claude: the CV check looks for them in the tailored CV. */
+  keywords?: string[];
   /** The documents as they were when the application went out: later edits do not change them. */
   sent?: { at: string; documents: Partial<Record<DocKind, AppDoc>> };
   /** When the portal was last asked whether the offer is still up (it was, unless expiresAt has passed). */

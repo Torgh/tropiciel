@@ -12,6 +12,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { followUpState } from "../lib/followup";
 import { computeFunnel, computeInsights, negotiation, POSITION_LABEL } from "../lib/insights";
+import { checkCv, cvProblems } from "../lib/cvCheck";
 import { runProblems } from "../lib/digest";
 import { careersApi, citiesFor, compareJobs, companyResearch, reasonGroup, seniorityFrom, sendQueue, staleness, targetsToCheck, techMatch, TITLE_MISMATCH, todos } from "../lib/jobs";
 import { b2bEquivalent, b2bNet, formatOnHand, onHandRange, paySettings, TAX_FORM_LABEL, uopNet, ZUS_LABEL, type B2bSettings } from "../lib/pay";
@@ -128,7 +129,9 @@ Never guess them (notice period, salary, right to work), nor give the profile's 
 (update_profile form_answers). message = a note to the recruiter or hiring manager to send along with the application: max 80 words (LinkedIn invitations
 take about 300 characters, so the first two sentences must stand on their own), one concrete match with the role, one question, no
 clichés. cv_variant = 2-4 Polish words for what this CV puts first ("nacisk na ludzi", "nacisk na technologię"); reuse the names already
-used, get_market_insights compares the answers per version. A new offer the user has not picked yet stays in the inbox.
+used, get_market_insights compares the answers per version. keywords = 8-15 terms the offer asks for, in its own words and including those
+the CV lacks (skills, methods, "OKR", "DORA metrics"), not whole sentences. The result lists what the CV check found: shorten, add the terms
+the user's own CV supports, correct figures it does not have, and save once more. Real gaps stay gaps: never add a term to satisfy the check. A new offer the user has not picked yet stays in the inbox.
 check_offers first when the offer may be gone. If the offer has no description, ask for it first. The user sends the application and marks it as sent.
 
 Tailored CV and cover letter (save_document for one document), when the user applies or asks:
@@ -333,6 +336,20 @@ function negotiationText(j: Job): string {
         .join("\n"),
     ),
   ].join("\n");
+}
+
+/** What the check of the tailored CV found, for Claude to correct. */
+function checkText(j: Job): string {
+  const profile = readProfile();
+  const c = checkCv(j, { cvText: profile.cv?.text, skills: profile.skills });
+  if (!c) return "";
+  const problems = cvProblems(c);
+  return [
+    `Kontrola CV: ${problems.length ? problems.map((p) => `\n- ${p}`).join("") : "bez uwag"}`,
+    c.keywords.missing.length ? `Wymagane w ofercie, a nie widać ich w CV użytkownika (nie dopisuj): ${c.keywords.missing.join(", ")}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 function followUpText(j: Job): string {
@@ -900,7 +917,7 @@ server.registerTool(
   },
   tool(async ({ job_id, kind, markdown, language }: { job_id: string; kind: (typeof DOC_KINDS)[number]; markdown: string; language?: "pl" | "en" }) => {
     const job = await saveDocument(job_id, kind, markdown, language);
-    return `Zapisano ${DOC_LABEL[kind]} dla „${job.title} @ ${job.company}”. Podgląd i pobieranie: http://127.0.0.1:3100/?job=${job.id}`;
+    return [`Zapisano ${DOC_LABEL[kind]} dla „${job.title} @ ${job.company}”. Podgląd i pobieranie: http://127.0.0.1:3100/?job=${job.id}`, kind === "cv" ? checkText(job) : ""].filter(Boolean).join("\n");
   }),
 );
 
@@ -917,15 +934,17 @@ server.registerTool(
       answers: z.string().optional().describe('"## question" headings with short answers; unknown personal facts as "[do uzupełnienia]".'),
       message: z.string().optional().describe("Short note to the recruiter or hiring manager."),
       cv_variant: z.string().max(40).optional().describe('What this CV puts first, e.g. "nacisk na ludzi".'),
+      keywords: z.array(z.string().max(60)).max(25).optional().describe("What the offer asks for, in its own words, 8-15 short terms: also those the CV lacks."),
       language: z.enum(["pl", "en"]).optional(),
     },
   },
-  tool(async (a: { job_id: string; cv: string; letter?: string; answers?: string; message?: string; cv_variant?: string; language?: "pl" | "en" }) => {
-    const job = await savePackage(a.job_id, { cv: a.cv, letter: a.letter, answers: a.answers, message: a.message }, a.language, a.cv_variant);
+  tool(async (a: { job_id: string; cv: string; letter?: string; answers?: string; message?: string; cv_variant?: string; keywords?: string[]; language?: "pl" | "en" }) => {
+    const job = await savePackage(a.job_id, { cv: a.cv, letter: a.letter, answers: a.answers, message: a.message }, a.language, a.cv_variant, a.keywords);
     const blanks = [a.cv, a.letter, a.answers, a.message].join("\n").match(/\[do uzupełnienia[^\]]*\]/g)?.length ?? 0;
     return [
       `Pakiet zapisany: „${job.title} @ ${job.company}” → ${STATUS_LABEL[job.status]}. Podgląd, PDF i DOCX: http://127.0.0.1:3100/?job=${job.id}`,
       blanks ? `Pola do uzupełnienia przez użytkownika: ${blanks}. Wymień je w odpowiedzi.` : "",
+      checkText(job),
       job.fit?.gaps.length ? `Braki do omówienia z użytkownikiem: ${job.fit.gaps.join("; ")}` : "",
       `Ogłoszenie: ${job.url}`,
     ]
