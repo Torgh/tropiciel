@@ -59,6 +59,15 @@ export function contactFrom(from: string | undefined): Contact | undefined {
   return { email, ...(name && !name.includes("@") && { name }) };
 }
 
+/** Addresses for data protection, support and the like: nobody there answers about a recruitment. */
+const NOT_RECRUITING = /^(iod|iodo|odo|dpo|rodo|gdpr|privacy|dane|daneosobowe|ochrona|abuse|support|pomoc|help|accommodations?|accessib|compliance|legal|sygnali|whistle|security|fraud|no-?reply|do-?not-?reply)|privacy|rodo|gdpr|danych|daneosobowe|accommodation/i;
+
+/** The address the offer itself gives for applications or questions, if any. */
+export function contactInText(text: string): Contact | undefined {
+  const email = [...text.matchAll(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g)].map((m) => m[0]).find((e) => !NOT_RECRUITING.test(e.split("@")[0]));
+  return email ? { email } : undefined;
+}
+
 export function pushEvent(job: Job, event: JobEvent) {
   job.events = [...(job.events ?? []), event].sort((a, b) => a.at.localeCompare(b.at));
 }
@@ -141,6 +150,7 @@ export async function jobWithDescription(id: string): Promise<Job> {
     if (!j) throw new NotFound(`Nie ma oferty o id "${id}".`);
     j.description = description;
     j.salaries = completeFromText(j.salaries, description);
+    if (!j.contact) j.contact = contactInText(description);
     j.descriptionFetchedAt = new Date().toISOString();
     return j;
   });

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { AFTER_INTERVIEW_DAYS, FOLLOW_UP_DAYS, followUpDraft, followUpState, applicantName } from "@/lib/followup";
+import { peopleSearch } from "@/lib/send";
 import type { Job } from "@/lib/types";
 import { api } from "./api";
 
@@ -39,6 +40,7 @@ export function FollowUp({ job, cvText, matched, onChanged }: { job: Job; cvText
 
   const interview = state.stage === "interview";
   const contact = job.contact?.email;
+  const profile = /^https:\/\//i.test(job.contact?.linkedin ?? "") ? job.contact!.linkedin : undefined;
   const status = interview
     ? state.giveUp
       ? `Cisza od ${state.quietDays} dni mimo ${state.count} przypomnień: rozważ zamknięcie.`
@@ -75,12 +77,17 @@ export function FollowUp({ job, cvText, matched, onChanged }: { job: Job; cvText
             <a className="btn small" href={`mailto:${contact ? encodeURIComponent(contact) : ""}?subject=${encodeURIComponent(draft.subject)}&body=${encodeURIComponent(text)}`}>
               Otwórz w poczcie
             </a>
+            {(profile || !contact) && (
+              <a className="btn small" href={profile ?? peopleSearch(`${job.company} rekruter`)} target="_blank" rel="noreferrer">
+                {profile ? "Otwórz profil LinkedIn" : "Szukaj rekrutera na LinkedIn"}
+              </a>
+            )}
             <button className="btn primary small" style={{ marginLeft: "auto" }} onClick={markSent}>
               Zapisz jako wysłane
             </button>
           </div>
           <p className="muted small">
-            {contact ? `Adresat: ${job.contact?.name ? `${job.contact.name}, ` : ""}${contact}.` : "Wyślij na adres rekrutera z ogłoszenia lub z potwierdzenia aplikacji i zapisz go w sekcji Kontakt."} Dopracowaną wersję napisze Claude: <i>„napisz follow-up do oferty {job.id}”</i>.
+            {contact ? `Adresat: ${job.contact?.name ? `${job.contact.name}, ` : ""}${contact}.` : profile ? "Skopiuj treść i wyślij ją na LinkedIn." : "Nie znam adresata: weź go z potwierdzenia aplikacji albo znajdź na LinkedIn i zapisz w sekcji Kontakt poniżej."} Dopracowaną wersję napisze Claude: <i>„napisz follow-up do oferty {job.id}”</i>.
           </p>
           {error && <p className="error small">{error}</p>}
         </>
