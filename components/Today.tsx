@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { agoTime, localDay } from "@/lib/format";
+import { agoTime, localDay, newOffers } from "@/lib/format";
 import { computeFunnel } from "@/lib/insights";
 import { runProblems } from "@/lib/digest";
 import { ACTIVE, compareJobs, hotOffers, sendQueue, targetsToCheck, techMatch, type QueueItem, type Todo } from "@/lib/jobs";
@@ -189,7 +189,7 @@ export function Today({
         <p className="today-date">{date.charAt(0).toUpperCase() + date.slice(1)}</p>
         <h1 className="today-title">{headline}</h1>
         <p className="today-sub">
-          {last ? `Ostatni skan ${agoTime(last.at)}: ${last.added} nowych ofert. ` : "Jeszcze nie było skanu. "}
+          {last ? `Ostatni skan ${agoTime(last.at)}: ${newOffers(last.added)}. ` : "Jeszcze nie było skanu. "}
           {data.mailCheckedAt
             ? `Odpowiedzi z Gmaila sprawdzone ${agoTime(data.mailCheckedAt)}.`
             : "Oferty z LinkedIn, Pracuj.pl i OLX oraz odpowiedzi pracodawców: wyślij w Claude zrzut ekranu, link albo zapisany e-mail (.eml)."}

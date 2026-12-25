@@ -23,6 +23,16 @@ export function localDay(d = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+/** The Polish form for a number: 1 oferta, 2 oferty, 5 ofert, 12 ofert, 22 oferty. */
+export function plural(n: number, one: string, few: string, many: string): string {
+  if (n === 1) return one;
+  const last = n % 10;
+  const teen = n % 100 >= 12 && n % 100 <= 14;
+  return last >= 2 && last <= 4 && !teen ? few : many;
+}
+
+export const newOffers = (n: number) => `${n} ${plural(n, "nowa oferta", "nowe oferty", "nowych ofert")}`;
+
 export const fitClass = (fit?: Fit) => fit?.verdict ?? "stack";
 
 /** "java, kotlin , spring" → ["java", "kotlin", "spring"] */

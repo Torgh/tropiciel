@@ -35,12 +35,12 @@ interface Props {
   pay: B2bSettings;
   onUpdate: (ids: string[], patch: JobUpdate, undoLabel?: string) => void;
   onReload: () => void;
-  initialId?: string;
+  openId?: string;
+  onOpen: (id: string | undefined, step?: boolean) => void;
 }
 
 /** The applications in progress as a kanban, with the open card beside it. */
-export function Pipeline({ jobs, skills, cvHash, companies, pay, onUpdate, onReload, initialId }: Props) {
-  const [openId, setOpenId] = useState<string | undefined>(initialId);
+export function Pipeline({ jobs, skills, cvHash, companies, pay, onUpdate, onReload, openId, onOpen }: Props) {
   const [showClosed, setShowClosed] = useState(false);
   const [layout, setLayout] = useState<"list" | "kanban">("list");
   useEffect(() => {
@@ -58,6 +58,8 @@ export function Pipeline({ jobs, skills, cvHash, companies, pay, onUpdate, onRel
       /* storage blocked */
     }
   };
+  // From card to card Back does not count the steps, it returns to the list.
+  const openCard = (id: string) => onOpen(id, !openId);
   const open = jobs.find((j) => j.id === openId);
   const columns = showClosed ? [...COLUMNS, "closed" as Status] : COLUMNS;
 
@@ -67,10 +69,11 @@ export function Pipeline({ jobs, skills, cvHash, companies, pay, onUpdate, onRel
   );
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpenId(undefined);
+    if (!openId) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onOpen(undefined, true);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [openId, onOpen]);
 
   const onDragEnd = (e: DragEndEvent) => {
     const job = jobs.find((j) => j.id === String(e.active.id));
@@ -108,12 +111,12 @@ export function Pipeline({ jobs, skills, cvHash, companies, pay, onUpdate, onRel
           </span>
         </div>
         {layout === "list" ? (
-          <StageList jobs={jobs} stages={showClosed ? [...GROUPS, "closed"] : GROUPS} openId={openId} onOpen={setOpenId} pay={pay} />
+          <StageList jobs={jobs} stages={showClosed ? [...GROUPS, "closed"] : GROUPS} openId={openId} onOpen={openCard} pay={pay} />
         ) : (
           <DndContext sensors={sensors} onDragEnd={onDragEnd}>
             <div className="columns">
               {columns.map((s) => (
-                <Column key={s} status={s} jobs={jobs.filter((j) => j.status === s).sort(compareJobs)} openId={openId} onOpen={setOpenId} companies={companies} />
+                <Column key={s} status={s} jobs={jobs.filter((j) => j.status === s).sort(compareJobs)} openId={openId} onOpen={openCard} companies={companies} />
               ))}
             </div>
           </DndContext>
@@ -131,7 +134,7 @@ export function Pipeline({ jobs, skills, cvHash, companies, pay, onUpdate, onRel
             companies={companies}
             pay={pay}
             onReload={onReload}
-            onClose={() => setOpenId(undefined)}
+            onClose={() => onOpen(undefined, true)}
             onUpdate={(patch, label) => onUpdate([open.id], patch, label)}
           />
         </aside>

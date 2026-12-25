@@ -47,7 +47,7 @@ export function Skipped() {
       <TopNav active="inbox" />
       <div className="page wide">
         <div className="panel">
-          <h2>Odfiltrowane przez skan</h2>
+          <h1>Odfiltrowane przez skan</h1>
           <p className="hint">
             Oferty z ostatnich 30 dni, których nie przepuściły Twoje filtry. Jeśli w którejś grupie jest dużo dobrych ofert, zmień filtr w{" "}
             <Link href="/settings">Ustawieniach</Link>: następny skan sam doda te, które zaczną pasować.

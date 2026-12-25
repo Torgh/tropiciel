@@ -22,6 +22,7 @@ import type { ProfileView } from "@/lib/view";
 import { api } from "./api";
 import { DemoDataPanel } from "./DemoData";
 import { TopNav } from "./Nav";
+import { useLeaveGuard } from "./useLeaveGuard";
 
 /** Text fields hold the comma-separated lists while the user types. */
 interface Form {
@@ -87,6 +88,16 @@ function toggle<T>(list: T[], v: T): T[] {
   return list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
 }
 
+const SECTIONS = [
+  ["cv", "CV"],
+  ["odpowiedzi", "Stałe odpowiedzi"],
+  ["wyszukiwanie", "Wyszukiwanie"],
+  ["wykluczenia", "Wykluczenia"],
+  ["rytm", "Rytm pracy"],
+  ["firmy", "Firmy docelowe"],
+  ["zrodla", "Źródła"],
+] as const;
+
 export function Settings() {
   const [profile, setProfile] = useState<ProfileView>();
   const [form, setForm] = useState<Form>();
@@ -108,8 +119,11 @@ export function Settings() {
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => f && { ...f, [k]: v });
 
-  const save = async () => {
-    if (!form) return;
+  const dirty = !!form && !!profile && JSON.stringify(form) !== JSON.stringify(toForm(profile));
+  const guard = useLeaveGuard(dirty);
+
+  const save = async (): Promise<boolean> => {
+    if (!form) return false;
     setSaving(true);
     try {
       const p = await api<ProfileView>("/api/profile", {
@@ -137,8 +151,10 @@ export function Settings() {
       setProfile(p);
       setForm(toForm(p));
       setMsg({ ok: true, text: "Zapisano." });
+      return true;
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message });
+      return false;
     } finally {
       setSaving(false);
     }
@@ -169,7 +185,15 @@ export function Settings() {
     <>
       <TopNav active="settings" />
       <div className="page">
-        <div className="panel">
+        <h1>Ustawienia</h1>
+        <nav className="jump" aria-label="Sekcje ustawień">
+          {SECTIONS.map(([id, label]) => (
+            <a key={id} href={`#${id}`}>
+              {label}
+            </a>
+          ))}
+        </nav>
+        <div className="panel" id="cv">
           <h2>Twoje CV</h2>
           <p className="hint">Claude porównuje każdą ofertę z treścią CV. Najlepiej PDF z tekstem (nie skan) albo DOCX. Plik zostaje lokalnie na Twoim komputerze.</p>
           <div
@@ -223,7 +247,7 @@ export function Settings() {
           </label>
         </div>
 
-        <div className="panel">
+        <div className="panel" id="odpowiedzi">
           <h2>Stałe odpowiedzi do formularzy</h2>
           <p className="hint">Wpisz raz, a Claude użyje ich w każdym pakiecie, w języku oferty. Puste pola zostaną w pakietach jako „[do uzupełnienia]”.</p>
           {FORM_ANSWERS.map((k) => (
@@ -234,7 +258,7 @@ export function Settings() {
           ))}
         </div>
 
-        <div className="panel">
+        <div className="panel" id="wyszukiwanie">
           <h2>Wyszukiwanie</h2>
           <p className="hint">Krótkie frazy działają najlepiej – każda jest wyszukiwana osobno na każdym portalu.</p>
           <label className="field">
@@ -299,7 +323,7 @@ export function Settings() {
           </label>
         </div>
 
-        <div className="panel">
+        <div className="panel" id="wykluczenia">
           <h2>Wykluczenia</h2>
           <label className="field">
             <span>Słowa w tytule</span>
@@ -311,7 +335,7 @@ export function Settings() {
           </label>
         </div>
 
-        <div className="panel">
+        <div className="panel" id="rytm">
           <h2>Rytm pracy</h2>
           <label className="field">
             <span>Cel: ile aplikacji tygodniowo</span>
@@ -333,7 +357,7 @@ export function Settings() {
           </label>
         </div>
 
-        <div className="panel">
+        <div className="panel" id="firmy">
           <h2>Firmy docelowe</h2>
           <p className="hint">
             Firmy, w których chcesz pracować. Strony kariery w systemach Greenhouse, Lever i Ashby (adresy boards.greenhouse.io, jobs.lever.co, jobs.ashbyhq.com) skan czyta
@@ -345,7 +369,7 @@ export function Settings() {
           </label>
         </div>
 
-        <div className="panel">
+        <div className="panel" id="zrodla">
           <h2>Źródła</h2>
           <p className="hint">
             LinkedIn, Pracuj.pl / theprotocol.it i OLX nie pozwalają na automatyczne wyszukiwanie, więc ich oferty wysyłasz Claude’owi jako <b>zrzut ekranu</b> (alert,
@@ -382,10 +406,27 @@ export function Settings() {
         <DemoDataPanel />
 
         <div className="savebar">
-          {msg && <span className={msg.ok ? "ok" : "error"}>{msg.text}</span>}
-          <button className="btn primary" onClick={save} disabled={saving}>
-            {saving ? "Zapisuję…" : "Zapisz ustawienia"}
-          </button>
+          {guard.target ? (
+            <span className="savebar-ask" role="alert">
+              <b>Masz niezapisane zmiany.</b>
+              <button className="btn primary" disabled={saving} onClick={async () => (await save()) && guard.leave()}>
+                Zapisz i przejdź
+              </button>
+              <button className="btn" onClick={guard.leave}>
+                Odrzuć zmiany
+              </button>
+              <button className="btn" onClick={guard.stay}>
+                Zostań
+              </button>
+            </span>
+          ) : (
+            <>
+              {dirty && msg?.ok !== false ? <span className="muted">Niezapisane zmiany</span> : msg && <span className={msg.ok ? "ok" : "error"}>{msg.text}</span>}
+              <button className="btn primary" onClick={save} disabled={saving || !dirty}>
+                {saving ? "Zapisuję…" : "Zapisz ustawienia"}
+              </button>
+            </>
+          )}
         </div>
       </div>
     </>

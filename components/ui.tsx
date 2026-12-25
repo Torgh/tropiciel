@@ -30,7 +30,7 @@ export function ScoreRing({ fit, stack, size = 40 }: { fit?: Fit; stack?: number
   );
 }
 
-const PALETTE = ["#6366f1", "#0891b2", "#059669", "#d97706", "#db2777", "#7c3aed", "#2563eb", "#dc2626"];
+const PALETTE = ["#4f46e5", "#0e7490", "#047857", "#b45309", "#db2777", "#7c3aed", "#2563eb", "#dc2626"];
 
 function initials(name: string) {
   const words = name
