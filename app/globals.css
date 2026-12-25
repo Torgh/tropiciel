@@ -683,6 +683,17 @@ a.rating:hover {
   min-width: 180px;
 }
 
+.later-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.later-step > span {
+  flex: 1;
+}
+
 /* ───────── pipeline ───────── */
 .pipeline {
   display: flex;
@@ -2467,6 +2478,7 @@ a.rating:hover {
   gap: 16px;
 }
 .stage {
+  flex-shrink: 0;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 14px;

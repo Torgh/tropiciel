@@ -11,11 +11,13 @@ export async function api<T>(url: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
-/** A change to a card; nextStep null clears it. */
+/** A change to a card; nextStep null clears it, addStep and removeStep change the later ones. */
 export type JobUpdate = Partial<Omit<Job, "nextStep" | "offered" | "contact" | "channel" | "dismissReason">> & {
   contact?: Job["contact"] | null;
   channel?: Job["channel"] | null;
   dismissReason?: Job["dismissReason"] | null;
+  addStep?: Job["nextStep"];
+  removeStep?: Job["nextStep"];
   nextStep?: Job["nextStep"] | null; offered?: Job["offered"] | null };
 
 const POLL_MS = 8000;

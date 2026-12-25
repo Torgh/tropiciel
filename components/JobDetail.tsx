@@ -6,6 +6,7 @@ import { ago, localDay } from "@/lib/format";
 import { ACTIVE, companyResearch, matchedSkills, staleness, type SkillSource, techMatch } from "@/lib/jobs";
 import { formatOnHand, onHandRange, type B2bSettings } from "@/lib/pay";
 import { formatSalary } from "@/lib/salary";
+import { sameStep } from "@/lib/steps";
 import {
   CHANNEL_LABEL,
   CHANNELS,
@@ -416,8 +417,63 @@ function NextStep({ job, onUpdate }: { job: Job; onUpdate: Props["onUpdate"] }) 
         <input type="text" placeholder="np. Rozmowa techniczna, follow-up…" value={text} onChange={(e) => edit({ text: e.target.value })} onBlur={save} />
         <input type="date" aria-label="Data" value={date} onChange={(e) => edit({ date: e.target.value })} onBlur={save} />
         <input type="time" aria-label="Godzina" value={time} disabled={!date} onChange={(e) => edit({ time: e.target.value })} onBlur={save} />
+        {job.nextStep && !draft && (
+          <button className="btn small" onClick={() => onUpdate({ removeStep: job.nextStep })}>
+            Zrobione
+          </button>
+        )}
       </div>
+      <LaterSteps job={job} onUpdate={onUpdate} />
     </section>
+  );
+}
+
+/** Steps planned after the next one: a task due after the interview, another round. */
+function LaterSteps({ job, onUpdate }: { job: Job; onUpdate: Props["onUpdate"] }) {
+  const [adding, setAdding] = useState<{ text: string; date: string; time: string }>();
+  const steps = job.moreSteps ?? [];
+  if (!job.nextStep) return null;
+  const add = () => {
+    if (!adding?.text.trim() || !adding.date) return;
+    onUpdate({ addStep: { text: adding.text.trim(), date: adding.date, time: adding.time || undefined } });
+    setAdding(undefined);
+  };
+  return (
+    <>
+      {steps.map((s, i) => (
+        <div key={`${s.date}${s.time}${s.text}`} className="later-step small">
+          <span>
+            {s.date && `${s.date.slice(8, 10)}.${s.date.slice(5, 7)}${s.time ? ` ${s.time}` : ""} · `}
+            {s.text}
+          </span>
+          {s.date && (
+            <a className="btn small" href={`/api/ics?id=${job.id}&step=${i + 1}`}>
+              Do kalendarza
+            </a>
+          )}
+          <button className="btn small" onClick={() => onUpdate({ removeStep: steps.find((x) => sameStep(x, s)) })}>
+            Zrobione
+          </button>
+        </div>
+      ))}
+      {adding ? (
+        <div className="nextstep later-step">
+          <input type="text" aria-label="Kolejny termin" placeholder="np. Zadanie domowe" value={adding.text} onChange={(e) => setAdding({ ...adding, text: e.target.value })} />
+          <input type="date" aria-label="Data kolejnego terminu" value={adding.date} onChange={(e) => setAdding({ ...adding, date: e.target.value })} />
+          <input type="time" aria-label="Godzina kolejnego terminu" value={adding.time} onChange={(e) => setAdding({ ...adding, time: e.target.value })} />
+          <button className="btn small primary" disabled={!adding.text.trim() || !adding.date} onClick={add}>
+            Dodaj
+          </button>
+          <button className="btn small" onClick={() => setAdding(undefined)}>
+            Anuluj
+          </button>
+        </div>
+      ) : (
+        <button className="btn ghost small later-step" onClick={() => setAdding({ text: "", date: "", time: "" })}>
+          + Kolejny termin
+        </button>
+      )}
+    </>
   );
 }
 

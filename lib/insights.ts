@@ -179,6 +179,8 @@ export interface Funnel {
   responseRate?: number;
   /** Share of sent applications that led to an interview. */
   interviewRate?: number;
+  /** Turned down without an interview: an answer, but not a success. */
+  rejected: number;
   /** Median days from sending to the first answer. */
   medianDaysToAnswer?: number;
   /** Sent more than 14 days ago, still no answer. */
@@ -238,6 +240,7 @@ export function computeFunnel(jobs: Job[], now = Date.now()): Funnel {
     ],
     responseRate: applied.length ? answered.length / applied.length : undefined,
     interviewRate: applied.length ? interviews.length / applied.length : undefined,
+    rejected: applied.filter((j) => j.closedReason === "rejected" && !reachedInterview(j)).length,
     medianDaysToAnswer: waits.length ? Math.round(quantile(waits, 0.5)) : undefined,
     noAnswer: applied.filter((j) => j.status === "applied" && !firstAnswer(j) && j.appliedAt && now - Date.parse(`${j.appliedAt}T00:00:00Z`) > 14 * 86_400_000).length,
     weekly,

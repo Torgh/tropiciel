@@ -248,7 +248,7 @@ describe("an application's record", () => {
     await patchJobs([id], { contact: { phone: "600 100 200", name: "" } });
     expect(readDb().jobs[id].contact).toEqual({ email: "anna@acme.pl", phone: "600 100 200" });
     await patchJobs([id], { nextStep: { text: "Rozmowa", date: "2026-12-28", time: "99:99" }, contact: null });
-    expect(readDb().jobs[id].nextStep).toEqual({ text: "Rozmowa", date: "2026-12-28" });
+    expect(readDb().jobs[id].nextStep).toEqual({ text: "Rozmowa", date: "2026-12-28", kind: "interview" });
     expect(readDb().jobs[id].contact).toBeUndefined();
   });
 

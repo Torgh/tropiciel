@@ -1,5 +1,6 @@
 import { followUpState, MAX_FOLLOW_UPS } from "./followup";
 import { bestMonthly } from "./salary";
+import { allSteps, isTask } from "./steps";
 import { ABROAD, type CompanyInfo, type TargetCompany, type Job, type JobInput, type Profile, type Seniority, type Status, type WorkMode } from "./types";
 
 /** Lowercase, no Polish diacritics, no punctuation. */
@@ -274,12 +275,17 @@ export function todos(jobs: Job[], cvHash: string | undefined, now = Date.now(),
   for (const j of jobs) {
     const who = `${j.title} @ ${j.company}`;
     // The day after an interview its card asks how it went, instead of repeating the old date.
-    const interviewed = j.status === "interview" && !!j.nextStep?.date && j.nextStep.date < today;
-    if (interviewed) {
+    const steps = allSteps(j);
+    const talk = j.status === "interview" ? steps.find((s) => s.date && s.date < today && !isTask(s)) : undefined;
+    const nextTalk = steps.find((s) => !isTask(s) && s !== talk);
+    if (talk) {
       const short = "Po rozmowie: zapisz, jak poszło, podziękuj i ustal następny krok";
-      out.push({ jobId: j.id, kind: "debrief", text: `${short} (${who})`, short, date: j.nextStep!.date });
-    } else if (j.nextStep?.date && j.nextStep.date <= today && ACTIVE.includes(j.status)) {
-      out.push({ jobId: j.id, kind: "next_step", text: `${j.nextStep.text} – ${who}`, short: j.nextStep.text, date: j.nextStep.date });
+      out.push({ jobId: j.id, kind: "debrief", text: `${short} (${who})`, short, date: talk.date });
+    }
+    for (const s of steps) {
+      if (s === talk || !s.date || s.date > today || !ACTIVE.includes(j.status)) continue;
+      const short = isTask(s) && s.date < today ? `Minął termin: ${s.text}. Oddaj albo poproś o przedłużenie` : s.text;
+      out.push({ jobId: j.id, kind: "next_step", text: `${short} – ${who}`, short, date: s.date });
     }
     const fu = followUpState(j, now);
     if (fu?.due) {
@@ -290,8 +296,8 @@ export function todos(jobs: Job[], cvHash: string | undefined, now = Date.now(),
       const short = `Cisza mimo ${MAX_FOLLOW_UPS} przypomnień – rozważ zamknięcie`;
       out.push({ jobId: j.id, kind: "follow_up", text: `${short}: ${who}`, short });
     }
-    if (j.status === "interview" && !interviewed && !j.documents?.prep) {
-      out.push({ jobId: j.id, kind: "interview_prep", text: `Przygotuj się do rozmowy: ${who}`, short: "Przygotuj się do rozmowy", date: j.nextStep?.date });
+    if (j.status === "interview" && (!talk || nextTalk) && !j.documents?.prep) {
+      out.push({ jobId: j.id, kind: "interview_prep", text: `Przygotuj się do rozmowy: ${who}`, short: "Przygotuj się do rozmowy", date: nextTalk?.date });
     }
     if (j.status === "interesting" || j.status === "applying") {
       const expires = j.expiresAt?.slice(0, 10);

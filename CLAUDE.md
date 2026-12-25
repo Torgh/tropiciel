@@ -25,6 +25,8 @@ Formerly JobDeck: `JOBDECK_HOME`, `~/.jobdeck` and the old localStorage keys are
   rendered in `components/Markdown.tsx`, `/print` (A4 → PDF) and `lib/server/docx.ts`.
 - CV check: `lib/cvCheck.ts` (pure, no model): page estimate for the print CSS `.sheet.doc-cv` (change both together), figures missing
   from the user's CV, keywords (`job.keywords` from Claude + skill tags). Shown in `CvCheckBox.tsx`, `/compare`, and returned to Claude on save.
+- Planned dates: `lib/steps.ts` (`nextStep` = the nearest, `moreSteps` = later ones; change them only through `setSteps` / `addStep`).
+  Events carry their own time: `logEvents` dates the status change by the message, not by when it was logged.
 - `sendQueue()` in `lib/jobs.ts` = "Wyślij dziś". Moving a card to applied freezes its documents in `job.sent`.
   Fields the user edits in place (`NextStep`, `Notes`, `ContactBox`) keep only a draft while typing: Claude may change the
   card meanwhile, and a stale copy must not overwrite it.

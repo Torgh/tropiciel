@@ -94,7 +94,7 @@ export function Today({
     const j = byId.get(t.jobId);
     const when = t.date ? ` · ${t.date.slice(8, 10)}.${t.date.slice(5, 7)}` : "";
     return {
-      key: t.jobId + t.kind,
+      key: `${t.jobId}${t.kind}${t.date ?? ""}${t.short}`,
       icon: look.icon,
       tone: look.tone,
       title: t.short + when,
@@ -401,13 +401,18 @@ function WeekPanel({ jobs, now, goal }: { jobs: Job[]; now: number; goal: number
           <span>{sent >= goal ? "cel osiągnięty" : "wysłane aplikacje"}</span>
         </div>
         <div>
-          <b>{f.responseRate != null ? `${Math.round(f.responseRate * 100)}%` : "–"}</b>
-          <span>odpowiedzi{applied ? ` (z ${applied})` : ""}</span>
+          <b>{f.interviewRate != null ? `${Math.round(f.interviewRate * 100)}%` : "–"}</b>
+          <span>rozmów z {applied || "wysłanych"}</span>
         </div>
       </div>
       <div className="flow-track wide" role="progressbar" aria-label="Cel tygodnia" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={Math.min(sent, goal)}>
         <span style={{ width: `${Math.min(100, (sent / Math.max(1, goal)) * 100)}%` }} />
       </div>
+      {f.responseRate != null && (
+        <p className="muted small">
+          Odpowiedzi: {Math.round(f.responseRate * 100)}%{f.rejected ? `, w tym odmowy bez rozmowy: ${f.rejected}` : ""}
+        </p>
+      )}
     </section>
   );
 }

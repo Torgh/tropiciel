@@ -24,6 +24,12 @@ describe("followUpState", () => {
     expect(followUpState({ ...base, status: "offer" }, NOW)).toBeUndefined();
   });
 
+  it("waits while a later step is planned", () => {
+    const j = { ...base, status: "interview" as const, nextStep: { text: "Rozmowa", date: "2026-11-01" }, moreSteps: [{ text: "Zadanie", date: "2026-11-15" }] };
+    expect(followUpState(j, NOW)?.due).toBe(false);
+    expect(followUpState({ ...j, moreSteps: undefined }, NOW)?.due).toBe(true);
+  });
+
   it("is not put off by the user's own notes", () => {
     expect(followUpState({ ...base, events: [{ at: "2026-11-10T08:00:00Z", kind: "note", text: "" }] }, NOW)).toMatchObject({ due: true, quietDays: 9 });
   });
@@ -53,7 +59,7 @@ describe("followUpDraft", () => {
     expect(d.language).toBe("pl");
     expect(d.subject).toBe("Aplikacja na stanowisko Java Developer: pytanie o status");
     expect(d.body).toContain("przesłanej 01.11.2026");
-    expect(d.body).toContain("z Java i Spring");
+    expect(d.body).toContain("doświadczenie (Java, Spring) dobrze odpowiada");
     expect(d.body.endsWith("Jan Kowalski")).toBe(true);
   });
 

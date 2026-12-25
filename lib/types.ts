@@ -172,6 +172,9 @@ export interface JobEvent {
   text: string;
   /** Who recorded it: the board, or Claude (from Gmail). */
   by?: "app" | "claude";
+  /** The interview or deadline it names: the same message sent twice is recorded once. */
+  date?: string;
+  time?: string;
   /** For e-mails: sender and subject, so the user can find the message. */
   from?: string;
   subject?: string;
@@ -203,6 +206,8 @@ export interface NextStep {
   date?: string;
   /** HH:MM, local time. */
   time?: string;
+  /** Set for steps from the company's messages: a missed task is not an interview to report on. */
+  kind?: "interview" | "task";
 }
 
 export interface Job {
@@ -250,6 +255,8 @@ export interface Job {
   appliedAt?: string;
   /** Next thing to do (follow-up, interview) and its date. */
   nextStep?: NextStep;
+  /** Later steps planned beside it (lib/steps.ts). */
+  moreSteps?: NextStep[];
   /** Who to write to. */
   contact?: Contact;
   /** How the application was sent. */
