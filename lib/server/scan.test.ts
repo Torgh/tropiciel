@@ -85,6 +85,20 @@ afterAll(() => {
 });
 
 describe("scan", () => {
+  it("fills in the dates Bulldogjob's list does not have", async () => {
+    vi.stubGlobal("setTimeout", (fn: () => void) => (queueMicrotask(fn), 0));
+    const page = (props: object) => new Response(`<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ props: { pageProps: props } })}</script>`);
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/s/skills,")) return page({ jobs: [{ id: "7-em", position: "Engineering Manager", company: { name: "Dog" }, remote: true }] });
+      if (url.includes("bulldogjob.pl")) return init?.method === "HEAD" ? new Response(null) : page({ data: { job: { state: "published", publishedAt: iso(6) } } });
+      return new Response("", { status: 404 });
+    });
+    await setProfile({ sources: { ...DEFAULT_PROFILE.sources, bulldogjob: true } });
+    const r = await scan({ sources: ["bulldogjob"] });
+    expect(r.newJobs.map((j) => [j.title, j.publishedAt])).toEqual([["Engineering Manager", iso(6)]]);
+  });
+
   it("reads past the first 200 results", async () => {
     vi.stubGlobal("setTimeout", (fn: () => void) => (queueMicrotask(fn), 0));
     jjit = Array.from({ length: 230 }, (_, i) => ({ slug: `n${i}`, title: "Data Engineer", at: iso(0.5) }));
