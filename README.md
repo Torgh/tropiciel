@@ -180,6 +180,8 @@ jako nieaktualne.
   formularza i krótka wiadomość do rekrutera w jednym kroku, z listą braków i pól do uzupełnienia. Aplikację wysyłasz
   sam(a). Po oznaczeniu **Wysłane** Tropiciel zachowuje wersję, która poszła do firmy, nawet gdy później zmienisz
   dokument.
+- **Stałe odpowiedzi** – w Ustawieniach wpisujesz raz oczekiwania, okres wypowiedzenia, prawo do pracy itp. Claude używa ich w każdym
+  pakiecie, a czego tam nie ma, zostawia jako „[do uzupełnienia]”.
 - **Czy oferta żyje** – Tropiciel pyta Just Join IT, No Fluff Jobs i Bulldogjob (rano albo `check_offers`): zdjęte nowe
   oferty zamyka, wybrane oznacza jako wygasłe.
 - **Cel tygodnia i wersje CV** – ekran Dziś liczy wysłane aplikacje wobec celu (domyślnie 5), a Rynek porównuje odpowiedzi

@@ -35,6 +35,8 @@ import {
   DOC_KINDS,
   DOC_LABEL,
   EVENT_LABEL,
+  FORM_ANSWER_LABEL,
+  FORM_ANSWERS,
   SENIORITIES,
   SENIORITY_LABEL,
   SOURCE_LABEL,
@@ -48,6 +50,7 @@ import {
   type CompanyInfo,
   type Contact,
   type DismissReason,
+  type FormAnswer,
   type Job,
   type LearningPlan,
   type Profile,
@@ -118,10 +121,11 @@ of a saved .eml; then do not pass checked_until, the mailbox was not checked):
 
 Application package ("przygotuj pakiet do oferty …", also for several offers at once): one save_application_package per offer
 with the CV, the letter, the answers and the message, written by the rules below. answers = short, ready-to-paste replies to what forms
-usually ask: why this company, why this role, the most relevant achievement, salary expectation (from the profile's minimum and
-the offer's range; when neither is known write "[do uzupełnienia]"), availability / notice period, work mode, links. Never guess
-personal facts (notice period, salary, right to work): put "[do uzupełnienia]" and list these to the user, with the requirements the CV
-does not show. message = a note to the recruiter or hiring manager to send along with the application: max 80 words (LinkedIn invitations
+usually ask: why this company, why this role, the most relevant achievement, salary expectation, availability / notice period, work mode,
+links. Personal facts come only from "Stałe odpowiedzi" in get_profile, translated to the offer's language but not changed in substance.
+Never guess them (notice period, salary, right to work), nor give the profile's minimum as the expectation: what is not there is
+"[do uzupełnienia]". List these to the user, with the requirements the CV does not show; when the user answers, save it for next time
+(update_profile form_answers). message = a note to the recruiter or hiring manager to send along with the application: max 80 words (LinkedIn invitations
 take about 300 characters, so the first two sentences must stand on their own), one concrete match with the role, one question, no
 clichés. cv_variant = 2-4 Polish words for what this CV puts first ("nacisk na ludzi", "nacisk na technologię"); reuse the names already
 used, get_market_insights compares the answers per version. A new offer the user has not picked yet stays in the inbox.
@@ -384,6 +388,7 @@ function profileText(p: Profile, includeCv: boolean): string {
     `Firmy docelowe: ${(p.targetCompanies ?? []).map((t) => `${t.name}${t.careersUrl ? ` ${t.careersUrl}` : ""}${careersApi(t.careersUrl) ? " (skan)" : ""}`).join("; ") || "-"}`,
     `Umiejętności (profil): ${p.skills.join(", ") || "-"}`,
     `O mnie / czego szukam: ${p.about || "-"}`,
+    `Stałe odpowiedzi do formularzy: ${FORM_ANSWERS.filter((k) => p.formAnswers?.[k]?.trim()).map((k) => `${FORM_ANSWER_LABEL[k]}: ${p.formAnswers![k]}`).join(" | ") || "brak"}`,
     `Rozliczenie B2B (do kwot „na rękę”): ${payText(paySettings(p.pay))}${p.pay?.commuting ? "; UoP: dojazd z innej miejscowości" : ""}`,
     p.cv
       ? `CV: ${p.cv.fileName} (wgrane ${p.cv.uploadedAt.slice(0, 10)}, ${p.cv.text.length} znaków)${includeCv ? `\n\n## Treść CV\n${p.cv.text}` : ""}`
@@ -416,6 +421,8 @@ server.registerTool(
       !profile.cv && "brak CV",
       !profile.keywords.length && "brak fraz wyszukiwania",
       !profile.minMonthlyPln && "brak minimalnej kwoty (zapytaj użytkownika; filtruje oferty i służy w negocjacjach)",
+      !profile.formAnswers?.salary?.trim() && "brak stałej odpowiedzi o oczekiwania finansowe (zapytaj, update_profile form_answers)",
+      !profile.formAnswers?.notice?.trim() && "brak okresu wypowiedzenia (zapytaj, update_profile form_answers)",
       !profile.skills.length && "brak listy umiejętności (wyciągnij z CV i zapisz update_profile skills)",
     ].filter(Boolean);
     return [
@@ -482,6 +489,10 @@ server.registerTool(
       sources: z.partialRecord(z.enum(SOURCES), z.boolean()).optional().describe("Turn portals on/off."),
       skills: z.array(z.string()).optional(),
       about: z.string().optional(),
+      form_answers: z
+        .partialRecord(z.enum(FORM_ANSWERS), z.string())
+        .optional()
+        .describe("Standing answers for application forms, in the user's words: salary expectation, notice period / start, right to work, AI tools they use, why they change jobs, other. Merged with the saved ones; an empty string clears one. Only what the user said."),
       weekly_goal: z.number().int().min(1).max(50).optional().describe("Applications to send per week."),
       morning_claude: z.boolean().optional().describe("Whether the scheduled morning run lets Claude rate new offers and prepare packages (uses the user's Claude limit): only when the user asks."),
       morning_packages: z.number().int().min(0).max(5).optional().describe("Packages prepared per morning, default 3."),
@@ -512,6 +523,7 @@ server.registerTool(
     sources?: Partial<Profile["sources"]>;
     skills?: string[];
     about?: string;
+    form_answers?: Partial<Record<FormAnswer, string>>;
     weekly_goal?: number;
     morning_claude?: boolean;
     morning_packages?: number;
@@ -530,6 +542,7 @@ server.registerTool(
       if (a.sources) p.sources = { ...p.sources, ...a.sources };
       if (a.skills) p.skills = a.skills;
       if (a.about !== undefined) p.about = a.about;
+      if (a.form_answers) p.formAnswers = Object.fromEntries(Object.entries({ ...p.formAnswers, ...a.form_answers }).filter(([, v]) => v?.trim()));
       if (a.weekly_goal) p.weeklyGoal = a.weekly_goal;
       if (a.morning_claude !== undefined || a.morning_packages !== undefined)
         p.morning = { ...p.morning, ...(a.morning_claude !== undefined && { claude: a.morning_claude }), ...(a.morning_packages !== undefined && { packages: a.morning_packages }) };
