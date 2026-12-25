@@ -6,9 +6,9 @@ import { useState } from "react";
 import { localDay } from "@/lib/format";
 import { sendQueue } from "@/lib/jobs";
 import { markdownToText } from "@/lib/markdown";
-import { answersOf, isReferralStep, peopleSearch, REFERRAL_DAYS, referralDraft, referralStep } from "@/lib/send";
-import { CHANNEL_LABEL, CHANNELS, type Channel, type Job } from "@/lib/types";
-import { useBoard, type JobUpdate } from "./api";
+import { answersOf, blankLines, isReferralStep, peopleSearch, REFERRAL_DAYS, referralDraft, referralStep, withAnswer, withLine } from "@/lib/send";
+import { CHANNEL_LABEL, CHANNELS, DOC_LABEL, type Channel, type DocKind, type Job } from "@/lib/types";
+import { api, useBoard, type JobUpdate } from "./api";
 import { ContactBox } from "./ContactBox";
 import { CvCheckBox } from "./CvCheckBox";
 import { TopNav } from "./Nav";
@@ -74,6 +74,7 @@ export function SendPage({ id }: { id?: string }) {
                   job={job}
                   cvText={data.profile.cvText}
                   skills={data.profile.skills}
+                  onReload={load}
                   onUpdate={(patch) => update([job.id], patch)}
                   onSent={(channel) => {
                     update([job.id], { status: "applied", appliedAt: localDay(), channel, ...(isReferralStep(job) && { nextStep: null }) });
@@ -88,17 +89,29 @@ export function SendPage({ id }: { id?: string }) {
   );
 }
 
-function Steps({ job, cvText, skills, onUpdate, onSent }: { job: Job; cvText?: string; skills: string[]; onUpdate: (patch: JobUpdate) => void; onSent: (channel: Channel) => void }) {
+function Steps({ job, cvText, skills, onReload, onUpdate, onSent }: { job: Job; cvText?: string; skills: string[]; onReload: () => Promise<void>; onUpdate: (patch: JobUpdate) => void; onSent: (channel: Channel) => void }) {
   const [channel, setChannel] = useState<Channel>(job.channel ?? "portal");
   const docs = job.documents ?? {};
   const answers = docs.answers ? answersOf(docs.answers.markdown) : [];
   const step = referralStep(job);
   const query = `id=${job.id}&doc=`;
+  const blanks = (["cv", "letter", "message"] as const).flatMap((kind) => (docs[kind] ? blankLines(docs[kind].markdown).map((blank) => ({ kind, blank })) : []));
+  const saveDoc = async (doc: DocKind, markdown: string | undefined) => {
+    if (markdown == null) {
+      await onReload();
+      throw new Error("Dokument zmienił się w międzyczasie. Sprawdź go i spróbuj jeszcze raz.");
+    }
+    await api("/api/docs", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: job.id, doc, markdown }) });
+    await onReload();
+  };
   return (
     <>
       <section className="panel">
         <h2>1. Sprawdź CV</h2>
         {docs.cv ? <CvCheckBox job={job} cvText={cvText} skills={skills} /> : <p>Nie ma jeszcze CV dopasowanego do tej oferty.</p>}
+        {blanks.map(({ kind, blank }) => (
+          <Fill key={kind + blank.from + blank.line} label={DOC_LABEL[kind]} text={blank.line} blank onSave={(text) => saveDoc(kind, withLine(docs[kind]!.markdown, blank, text))} />
+        ))}
         <div className="actions-row">
           <TailorButton jobs={[job]} />
           {docs.cv && <Link className="btn small" href={`/?job=${job.id}`}>Popraw dokumenty</Link>}
@@ -132,15 +145,8 @@ function Steps({ job, cvText, skills, onUpdate, onSent }: { job: Job; cvText?: s
           {docs.letter && <a className="btn" href={`/print?${query}letter`} target="_blank" rel="noreferrer">List: PDF</a>}
           {docs.letter && <CopyPrompt label="Kopiuj list" text={markdownToText(docs.letter.markdown)} />}
         </div>
-        {answers.map((a, i) => (
-          <div key={i} className="send-answer">
-            <div>
-              {a.question && <b>{a.question}</b>}
-              <p>{a.text}</p>
-              {a.blank && <span className="error small">Uzupełnij przed wklejeniem</span>}
-            </div>
-            <CopyPrompt label="Kopiuj" text={a.text} />
-          </div>
+        {answers.map((a) => (
+          <Fill key={a.from + a.source} label={a.question} text={a.source} shown={a.text} blank={a.blank} copy onSave={(text) => saveDoc("answers", withAnswer(docs.answers!.markdown, a, text))} />
         ))}
       </section>
 
@@ -159,5 +165,42 @@ function Steps({ job, cvText, skills, onUpdate, onSent }: { job: Job; cvText?: s
         </div>
       </section>
     </>
+  );
+}
+
+/** A piece of a document: a blank one opens for typing at once, the others with "Zmień". */
+function Fill({ label, text, shown = text, blank, copy, onSave }: { label?: string; text: string; shown?: string; blank: boolean; copy?: boolean; onSave: (text: string) => Promise<void> }) {
+  const [draft, setDraft] = useState<string | undefined>(blank ? text : undefined);
+  const [state, setState] = useState<{ busy?: boolean; error?: string }>({});
+  const save = async () => {
+    setState({ busy: true });
+    try {
+      await onSave(draft!);
+      setDraft(undefined);
+      setState({});
+    } catch (e) {
+      setState({ error: (e as Error).message });
+    }
+  };
+  return (
+    <div className="send-answer">
+      <div className="send-text">
+        {label && <b>{label}</b>}
+        {draft === undefined ? <p>{shown}</p> : <textarea aria-label={label ?? "Odpowiedź"} rows={Math.min(8, draft.split("\n").length + 1)} value={draft} onChange={(e) => setDraft(e.target.value)} />}
+        {blank && <span className="error small">Uzupełnij przed wysłaniem</span>}
+        {state.error && <p className="error small">{state.error}</p>}
+      </div>
+      {draft === undefined ? (
+        <span className="actions-row">
+          <button className="btn small" onClick={() => setDraft(text)}>Zmień</button>
+          {copy && <CopyPrompt label="Kopiuj" text={shown} />}
+        </span>
+      ) : (
+        <span className="actions-row">
+          {!blank && <button className="btn small" onClick={() => (setDraft(undefined), setState({}))}>Anuluj</button>}
+          <button className="btn small primary" disabled={state.busy || !draft.trim() || draft === text} onClick={save}>Zapisz</button>
+        </span>
+      )}
+    </div>
   );
 }
