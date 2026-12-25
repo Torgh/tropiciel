@@ -25,11 +25,15 @@ import {
   type CompanyInfo,
   type DismissReason,
   type Job,
+  REJECT_LABEL,
+  REJECT_REASONS,
+  type RejectReason,
   type Status,
 } from "@/lib/types";
 import { api, type JobUpdate } from "./api";
 import { Documents, Timeline } from "./Application";
 import { ContactBox } from "./ContactBox";
+import { DecideBy } from "./DecideBy";
 import { FollowUp } from "./FollowUp";
 import { NegotiationBox } from "./Negotiation";
 import { SameCompany } from "./SameCompany";
@@ -144,6 +148,21 @@ export function JobDetail({ job, jobs, mode, skills, cvHash, companies, pay, onU
                   </option>
                 ))}
               </select>
+            )}
+            {job.status === "closed" && job.closedReason === "rejected" && (
+              <select value={job.rejectReason ?? ""} onChange={(e) => onUpdate({ rejectReason: (e.target.value || null) as RejectReason | null })} aria-label="Dlaczego firma odmówiła">
+                <option value="">Co powiedzieli?</option>
+                {REJECT_REASONS.map((r) => (
+                  <option key={r} value={r}>
+                    {REJECT_LABEL[r]}
+                  </option>
+                ))}
+              </select>
+            )}
+            {job.status === "offer" && (
+              <label className="small muted">
+                Odpowiedz do <DecideBy job={job} onUpdate={onUpdate} />
+              </label>
             )}
             {job.status === "closed" && (job.closedReason ?? "not_for_me") === "not_for_me" && (
               <select value={job.dismissReason ?? ""} onChange={(e) => onUpdate({ dismissReason: (e.target.value || null) as DismissReason | null })} aria-label="Dlaczego nie dla mnie">

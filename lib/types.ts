@@ -49,6 +49,19 @@ export const CLOSED_LABEL: Record<ClosedReason, string> = {
   accepted: "Przyjęta 🎉",
 };
 
+/** Why a company turned the user down. "silent": it gave no reason. */
+export const REJECT_REASONS = ["experience", "skills", "pay", "other_candidate", "cancelled", "language", "silent"] as const;
+export type RejectReason = (typeof REJECT_REASONS)[number];
+export const REJECT_LABEL: Record<RejectReason, string> = {
+  experience: "Za mało doświadczenia",
+  skills: "Brak technologii",
+  pay: "Oczekiwania finansowe",
+  other_candidate: "Wybrali kogoś innego",
+  cancelled: "Rekrutacja wstrzymana",
+  language: "Język",
+  silent: "Nie podali powodu",
+};
+
 /** Why the user turned an offer down: one click after rejecting it, used to tighten filters and ratings. */
 export const DISMISS_REASONS = ["pay", "stack", "level", "location", "company", "contract"] as const;
 export type DismissReason = (typeof DISMISS_REASONS)[number];
@@ -277,6 +290,10 @@ export interface Job {
   previousId?: string;
   /** What the company actually proposed (monthly PLN: B2B net, UoP gross), for the negotiation panel. */
   offered?: { monthly: number; contract: "b2b" | "uop" };
+  /** The day by which the user has to answer the company's offer (YYYY-MM-DD). */
+  decideBy?: string;
+  /** Why the company said no, when it told. */
+  rejectReason?: RejectReason;
   /** Test data (lib/demo.ts): removed together on request, never mixed with real offers. */
   demo?: boolean;
   /** Every location is outside Poland (kept only from the remote boards abroad). */

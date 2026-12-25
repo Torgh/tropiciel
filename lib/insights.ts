@@ -1,5 +1,5 @@
 import { fold, matchedSkills, type SkillSource } from "./jobs";
-import { CHANNELS, DISMISS_REASONS, SENIORITIES, SOURCES, type Channel, type Contract, type DismissReason, type Job, type Seniority, type SourceId } from "./types";
+import { CHANNELS, DISMISS_REASONS, REJECT_REASONS, SENIORITIES, SOURCES, type Channel, type Contract, type DismissReason, type Job, type RejectReason, type Seniority, type SourceId } from "./types";
 
 /** What the collected offers say about the market for the user, over a time window. */
 export interface Insights {
@@ -168,6 +168,59 @@ export function computeInsights(jobs: Job[], profile: SkillSource, opts: { days?
     sources,
     dismissed: DISMISS_REASONS.map((reason) => ({ reason, count: inWindow.filter((j) => j.dismissReason === reason).length }))
       .filter((d) => d.count)
+      .sort((a, b) => b.count - a.count),
+  };
+}
+
+/** Below this many applications a percentage says nothing yet. */
+export const MIN_SAMPLE = 10;
+
+/** Results of a group of applications. */
+export interface EffectRow {
+  label: string;
+  applied: number;
+  answered: number;
+  interviews: number;
+}
+
+/** What separates the applications that led to an interview from the others. */
+export interface Effectiveness {
+  /** By Claude's score of the offer. */
+  scores: EffectRow[];
+  /** By how old the offer was when the application went out. */
+  ages: EffectRow[];
+  /** At which stage the companies say no, and why when they told. */
+  rejections: { stage: "cv" | "interview"; label: string; count: number }[];
+  reasons: { reason: RejectReason; count: number }[];
+}
+
+export function computeEffectiveness(jobs: Job[]): Effectiveness {
+  const applied = jobs.filter(wasSent);
+  const rows = (labels: string[], of: (j: Job) => string) =>
+    labels
+      .map((label) => {
+        const js = applied.filter((j) => of(j) === label);
+        return { label, applied: js.length, answered: js.filter(wasAnswered).length, interviews: js.filter(reachedInterview).length };
+      })
+      .filter((r) => r.applied);
+  const score = (j: Job) => (!j.fit ? "Bez oceny" : j.fit.score >= 75 ? "75 i więcej" : j.fit.score >= 60 ? "60-74" : "Poniżej 60");
+  const age = (j: Job) => {
+    const published = Date.parse(j.firstPublishedAt ?? j.publishedAt ?? "");
+    if (!j.appliedAt || Number.isNaN(published)) return "Nie wiadomo";
+    const days = (Date.parse(`${j.appliedAt}T23:59:59Z`) - published) / 86_400_000;
+    return days <= 3 ? "Do 3 dni" : days <= 7 ? "4-7 dni" : days <= 30 ? "8-30 dni" : "Ponad 30 dni";
+  };
+  const rejected = applied.filter((j) => j.closedReason === "rejected");
+  const talked = rejected.filter(reachedInterview).length;
+  return {
+    scores: rows(["75 i więcej", "60-74", "Poniżej 60", "Bez oceny"], score),
+    ages: rows(["Do 3 dni", "4-7 dni", "8-30 dni", "Ponad 30 dni", "Nie wiadomo"], age),
+    rejections: [
+      { stage: "cv" as const, label: "Po CV, bez rozmowy", count: rejected.length - talked },
+      { stage: "interview" as const, label: "Po rozmowie", count: talked },
+    ].filter((r) => r.count),
+    reasons: REJECT_REASONS.map((reason) => ({ reason, count: rejected.filter((j) => j.rejectReason === reason).length }))
+      .filter((r) => r.count)
       .sort((a, b) => b.count - a.count),
   };
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { DndContext, PointerSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { followUpState } from "@/lib/followup";
 import { ago } from "@/lib/format";
@@ -88,6 +89,11 @@ export function Pipeline({ jobs, skills, cvHash, companies, pay, onUpdate, onRel
             {active ? `${active} w toku${layout === "kanban" ? " · przeciągaj karty między etapami" : ""}` : "Nic jeszcze nie jest w toku – oznacz oferty jako Ciekawe w Skrzynce."}
           </span>
           <span className="pipeline-tools">
+            {jobs.some((j) => j.status === "offer") && (
+              <Link className="btn small" href="/offers">
+                Porównaj oferty
+              </Link>
+            )}
             <label className="muted small toggle">
               <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> pokaż zamknięte
             </label>
@@ -226,7 +232,10 @@ function rowStep(job: Job, now: number): { text: string; tone: "info" | "warn" |
   }
   if (job.status === "closed") return { text: job.closedReason ? CLOSED_LABEL[job.closedReason] : "Zamknięte", tone: "calm" };
   if (job.status === "interview") return { text: "Rozmowy w toku · przygotuj się", tone: "info" };
-  if (job.status === "offer") return { text: "Masz ofertę · negocjuj", tone: "info" };
+  if (job.status === "offer") {
+    const d = job.decideBy;
+    return d ? { text: `Masz ofertę · odpowiedz do ${d.slice(8, 10)}.${d.slice(5, 7)}`, tone: d <= today ? "warn" : "info" } : { text: "Masz ofertę · negocjuj", tone: "info" };
+  }
   if (job.status === "applied") return { text: "Czekasz na odpowiedź", tone: "calm" };
   const docs = job.documents && (job.documents.cv || job.documents.letter);
   return { text: docs ? "Dokumenty gotowe · wyślij aplikację" : "Poproś Claude o pakiet", tone: "calm" };

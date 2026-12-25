@@ -243,9 +243,12 @@ export function isStale(job: Job, days: number, now = Date.now()): boolean {
   return now - Date.parse(job.statusChangedAt) > days * 86_400_000;
 }
 
+/** An offer waiting for the user's answer is on the list this many days ahead. */
+const DECIDE_SOON_DAYS = 4;
+
 export interface Todo {
   jobId: string;
-  kind: "follow_up" | "next_step" | "expiring" | "stuck" | "debrief" | "outdated_fit" | "outdated_cv" | "research" | "interview_prep";
+  kind: "follow_up" | "next_step" | "expiring" | "stuck" | "debrief" | "outdated_fit" | "outdated_cv" | "research" | "interview_prep" | "decide";
   text: string;
   /** The same without the offer's name, for lists that show the offer beside it. */
   short: string;
@@ -281,6 +284,10 @@ export function todos(jobs: Job[], cvHash: string | undefined, now = Date.now(),
     if (talk) {
       const short = "Po rozmowie: zapisz, jak poszło, podziękuj i ustal następny krok";
       out.push({ jobId: j.id, kind: "debrief", text: `${short} (${who})`, short, date: talk.date });
+    }
+    if (j.status === "offer" && j.decideBy && Date.parse(j.decideBy) - now < DECIDE_SOON_DAYS * 86_400_000) {
+      const short = j.decideBy < today ? "Minął termin odpowiedzi na ofertę: odezwij się do firmy" : "Odpowiedz na ofertę";
+      out.push({ jobId: j.id, kind: "decide", text: `${short} (${who}, do ${j.decideBy})`, short, date: j.decideBy });
     }
     for (const s of steps) {
       if (s === talk || !s.date || s.date > today || !ACTIVE.includes(j.status)) continue;

@@ -1808,6 +1808,32 @@ a.rating:hover {
 .stale.ghost {
   color: var(--partial);
 }
+.viz-two.effect {
+  align-items: start;
+}
+.offers-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.offers-table th,
+.offers-table td {
+  min-width: 200px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.offers-table th[scope="row"],
+.offers-table thead td {
+  min-width: 150px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.offers-table ul {
+  margin: 0;
+  padding-left: 18px;
+}
 .add-offer {
   display: grid;
   gap: 10px;

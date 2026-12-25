@@ -1,18 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Funnel, Insights, SalaryBand } from "@/lib/insights";
+import { MIN_SAMPLE, type Effectiveness, type EffectRow, type Funnel, type Insights, type SalaryBand } from "@/lib/insights";
 import { ago } from "@/lib/format";
-import { CHANNEL_LABEL, DISMISS_LABEL, SENIORITY_LABEL, SOURCE_LABEL, type LearningPlan, type Seniority } from "@/lib/types";
+import { CHANNEL_LABEL, DISMISS_LABEL, REJECT_LABEL, SENIORITY_LABEL, SOURCE_LABEL, type LearningPlan, type Seniority } from "@/lib/types";
 import { api } from "./api";
 import { TopNav } from "./Nav";
 
 const k = (v: number) => `${(v / 1000).toLocaleString("pl-PL", { maximumFractionDigits: 1 })}k`;
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
+/** A share of a handful of applications would only mislead. */
+const rate = (r: { applied: number; interviews: number }) => (r.applied < MIN_SAMPLE ? <span className="muted">za mało danych</span> : pct(r.interviews / r.applied));
+
 const CONTRACT_NAME = { b2b: "B2B netto", uop: "UoP brutto" } as const;
 
-type MarketData = { insights: Insights; funnel: Funnel; minMonthlyPln: number | null; learningPlan: LearningPlan | null };
+type MarketData = { insights: Insights; funnel: Funnel; effect: Effectiveness; minMonthlyPln: number | null; learningPlan: LearningPlan | null };
 
 /** What the collected offers say: salaries by level, skills in demand, recurring gaps, sources. */
 export function Market() {
@@ -68,6 +71,8 @@ export function Market() {
 
             <FunnelSection funnel={data.funnel} />
 
+            {data.funnel.stages.find((x) => x.key === "applied")!.count > 0 && <EffectSection effect={data.effect} />}
+
             <SalaryChart bands={ins.salary} minMonthly={data.minMonthlyPln} />
 
             <div className="viz-two">
@@ -117,7 +122,7 @@ export function Market() {
             {data.funnel.channels.length > 0 && (
               <section className="panel">
                 <h2>Kanały aplikacji</h2>
-                <p className="hint">Którą drogą dochodzisz do rozmów. Przy kilku aplikacjach to jeszcze przypadek, nie reguła.</p>
+                <p className="hint">Którą drogą dochodzisz do rozmów. Odsetek pojawia się od {MIN_SAMPLE} aplikacji.</p>
                 <div className="table-wrap">
                   <table className="viz-table">
                     <thead>
@@ -135,7 +140,7 @@ export function Market() {
                           <td>{c.channel === "unknown" ? "Nie podano" : CHANNEL_LABEL[c.channel]}</td>
                           <td>{c.applied}</td>
                           <td>{c.answered}</td>
-                          <td>{pct(c.interviews / c.applied)}</td>
+                          <td>{rate(c)}</td>
                           <td>{c.interviews}</td>
                         </tr>
                       ))}
@@ -148,7 +153,7 @@ export function Market() {
             {data.funnel.cvs.length > 1 && (
               <section className="panel">
                 <h2>Wersje CV</h2>
-                <p className="hint">Które CV częściej prowadzi do rozmowy. Poniżej kilkunastu aplikacji na wersję to jeszcze przypadek.</p>
+                <p className="hint">Które CV częściej prowadzi do rozmowy. Odsetek pojawia się od {MIN_SAMPLE} aplikacji.</p>
                 <div className="table-wrap">
                   <table className="viz-table">
                     <thead>
@@ -166,7 +171,7 @@ export function Market() {
                           <td>{c.variant}</td>
                           <td>{c.applied}</td>
                           <td>{c.answered}</td>
-                          <td>{pct(c.interviews / c.applied)}</td>
+                          <td>{rate(c)}</td>
                           <td>{c.interviews}</td>
                         </tr>
                       ))}
@@ -357,6 +362,52 @@ function GapsChart({ gaps }: { gaps: Insights["gaps"] }) {
         </div>
       ) : (
         <p className="muted">Za mało ocen – poproś Claude o ocenę nowych ofert.</p>
+      )}
+    </section>
+  );
+}
+
+/** What works: interviews by the offer's score and age, and where the companies say no. */
+function EffectSection({ effect }: { effect: Effectiveness }) {
+  const table = (name: string, rows: EffectRow[]) => (
+    <div className="table-wrap">
+      <table className="viz-table">
+        <thead>
+          <tr>
+            <th>{name}</th>
+            <th>Wysłane</th>
+            <th>Rozmowy</th>
+            <th>Odsetek rozmów</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.label}>
+              <td>{r.label}</td>
+              <td>{r.applied}</td>
+              <td>{r.interviews}</td>
+              <td>{rate(r)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+  return (
+    <section className="panel">
+      <h2>Co prowadzi do rozmowy</h2>
+      <p className="hint">Odsetek pojawia się od {MIN_SAMPLE} aplikacji w wierszu. Mniejsza liczba to jeszcze przypadek.</p>
+      <div className="viz-two tight effect">
+        {table("Ocena oferty", effect.scores)}
+        {table("Wiek oferty przy wysłaniu", effect.ages)}
+      </div>
+      {effect.rejections.length > 0 && (
+        <p>
+          <b>Odmowy:</b> {effect.rejections.map((r) => `${r.label.toLowerCase()}: ${r.count}`).join(", ")}.
+          {effect.reasons.length > 0
+            ? ` Powody: ${effect.reasons.map((r) => `${REJECT_LABEL[r.reason].toLowerCase()} (${r.count})`).join(", ")}.`
+            : " Gdy firma poda powód, wybierz go na karcie odrzuconej oferty."}
+        </p>
       )}
     </section>
   );

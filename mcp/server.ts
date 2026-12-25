@@ -11,7 +11,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { followUpState } from "../lib/followup";
-import { computeFunnel, computeInsights, negotiation, POSITION_LABEL } from "../lib/insights";
+import { computeEffectiveness, computeFunnel, computeInsights, MIN_SAMPLE, negotiation, POSITION_LABEL } from "../lib/insights";
 import { blanksIn, checkCv, cvProblems } from "../lib/cvCheck";
 import { runProblems } from "../lib/digest";
 import { careersApi, citiesFor, compareJobs, companyResearch, reasonGroup, sameCompany, seniorityFrom, sendQueue, staleness, targetsToCheck, techMatch, TITLE_MISMATCH, todos } from "../lib/jobs";
@@ -51,6 +51,9 @@ import {
   type CompanyInfo,
   type Contact,
   type DismissReason,
+  REJECT_LABEL,
+  REJECT_REASONS,
+  type RejectReason,
   type FormAnswer,
   type Job,
   type LearningPlan,
@@ -112,7 +115,7 @@ of a saved .eml; then do not pass checked_until, the mailbox was not checked):
   (greenhouse, lever, workable, teamtailor, smartrecruiters, recruitee, personio, erecruiter, pracuj.pl "Twoja aplikacja",
   LinkedIn "Your application was sent / viewed"), in Polish and English.
 - Classify each relevant message: sent (confirmation that the application arrived), reply (any other answer),
-  interview_invite (with the date as date, and "Rozmowa …" as text), task (home assignment, deadline as date),
+  interview_invite (with the date as date, and "Rozmowa …" as text), task (home assignment, deadline as date), offer (the day to answer by as date),
   rejection, offer. One event per message; text = one Polish sentence with the substance; from and subject so the
   user can find it; time (HH:MM) only when the message gives the hour. The sender of a personal message becomes the card's
   contact by itself. The board then moves the card (invite → Rozmowy, rejection → Zamknięte, offer → Oferta).
@@ -275,6 +278,18 @@ function payText(s: B2bSettings): string {
   return `${TAX_FORM_LABEL[s.form]}${s.form === "ryczalt" ? ` ${s.ryczaltRate}%` : ""}, ${ZUS_LABEL[s.zus]}${s.sickness ? " + chorobowe" : ""}, koszty ${s.costsMonthly} zł/mies., dni bez wynagrodzenia: ${s.unpaidDays}`;
 }
 
+/** What leads to interviews; shares only for groups large enough to mean something. */
+function effectText(): string[] {
+  const e = computeEffectiveness(Object.values(readDb().jobs));
+  const rows = (name: string, list: typeof e.scores) =>
+    list.length ? `${name} (wysłane / rozmowy): ${list.map((r) => `${r.label} ${r.applied} / ${r.interviews}${r.applied < MIN_SAMPLE ? " (za mało danych)" : ` = ${Math.round((r.interviews / r.applied) * 100)}%`}`).join(", ")}` : "";
+  return [
+    rows("Według oceny oferty", e.scores),
+    rows("Według wieku oferty przy wysłaniu", e.ages),
+    e.rejections.length ? `Odmowy: ${e.rejections.map((r) => `${r.label} ${r.count}`).join(", ")}${e.reasons.length ? `; powody: ${e.reasons.map((r) => `${REJECT_LABEL[r.reason]} ${r.count}`).join(", ")}` : ""}` : "",
+  ];
+}
+
 function funnelText(): string {
   const f = computeFunnel(Object.values(readDb().jobs));
   const pc = (v?: number) => (v == null ? "–" : `${Math.round(v * 100)}%`);
@@ -283,6 +298,7 @@ function funnelText(): string {
     `Rozmowy: ${pc(f.interviewRate)} · jakakolwiek odpowiedź: ${pc(f.responseRate)}${f.rejected ? ` (odmowy bez rozmowy: ${f.rejected})` : ""}${f.medianDaysToAnswer != null ? ` · mediana czasu do odpowiedzi ${f.medianDaysToAnswer} d` : ""} · bez odpowiedzi > 14 dni: ${f.noAnswer}`,
     `Wysłane tygodniowo (8 tyg.): ${f.weekly.map((w) => w.applied).join(", ")}`,
     f.channels.length ? `Kanały (wysłane / odpowiedzi / rozmowy): ${f.channels.map((c) => `${c.channel === "unknown" ? "nie podano" : CHANNEL_LABEL[c.channel]} ${c.applied} / ${c.answered} / ${c.interviews}`).join(", ")}` : "",
+    ...effectText(),
     f.cvs.length > 1 ? `Wersje CV (wysłane / odpowiedzi / rozmowy): ${f.cvs.map((c) => `${c.variant} ${c.applied} / ${c.answered} / ${c.interviews}`).join(", ")}` : "",
   ]
     .filter(Boolean)
@@ -395,6 +411,8 @@ function jobDetails(j: Job, company?: CompanyInfo): string {
     j.nextStep ? `Następny krok: ${j.nextStep.text}${j.nextStep.date ? ` (${j.nextStep.date}${j.nextStep.time ? ` ${j.nextStep.time}` : ""})` : ""}` : "",
     j.moreSteps?.length ? `Kolejne terminy: ${j.moreSteps.map((s) => `${s.text}${s.date ? ` (${s.date}${s.time ? ` ${s.time}` : ""})` : ""}`).join("; ")}` : "",
     j.contact ? `Kontakt: ${[j.contact.name, j.contact.role, j.contact.email, j.contact.phone, j.contact.linkedin].filter(Boolean).join(", ")}` : "",
+    j.status === "offer" && j.decideBy ? `Odpowiedź na ofertę do: ${j.decideBy}` : "",
+    j.rejectReason ? `Powód odmowy: ${REJECT_LABEL[j.rejectReason]}` : "",
     j.appliedAt ? `Wysłano: ${j.appliedAt}${j.channel ? ` (${CHANNEL_LABEL[j.channel]})` : ""}` : "",
     j.previousId ? `Wcześniejsza aplikacja na tę rolę: ${j.previousId}` : "",
     sameCompanyText(j),
@@ -1225,6 +1243,8 @@ server.registerTool(
         .nullable()
         .optional()
         .describe("What the company proposed; null clears it. Used by the negotiation section."),
+      decide_by: z.string().nullable().optional().describe("YYYY-MM-DD, the day the company expects an answer to its offer; null clears it."),
+      reject_reason: z.enum(REJECT_REASONS).nullable().optional().describe("Why the company said no, only when it told (silent = it gave no reason)."),
     },
   },
   tool(async (a: {
@@ -1240,6 +1260,8 @@ server.registerTool(
     add_step?: { text: string; date: string; time?: string; kind?: "interview" | "task" };
     applied_at?: string;
     offered?: Job["offered"] | null;
+    decide_by?: string | null;
+    reject_reason?: RejectReason | null;
   }) => {
     const jobs = await patchJobs(a.job_ids, {
       status: a.status,
@@ -1253,6 +1275,8 @@ server.registerTool(
       addStep: a.add_step,
       appliedAt: a.applied_at,
       offered: a.offered,
+      decideBy: a.decide_by,
+      rejectReason: a.reject_reason,
     });
     return `Zaktualizowano:\n${jobs.map((j) => `- ${oneLine(j)} → ${STATUS_LABEL[j.status]}`).join("\n")}${a.status === "applied" ? blanksText(jobs) : ""}`;
   }),

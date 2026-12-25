@@ -38,7 +38,8 @@ i kalkulator „na rękę” działają tak samo dla każdego zawodu.
 - **Pipeline** – to, co w toku, jako lista pogrupowana po etapach (każda aplikacja w jednym wierszu z następnym
   krokiem i ostrzeżeniami) albo kanban: Ciekawe → Aplikuję → Wysłane → Rozmowy → Oferta (+ Zamknięte). Po oznaczeniu
   **Wysłane** tablica pyta, którędy poszła aplikacja.
-- **Rynek** – widełki, technologie, braki, źródła, kanały aplikacji, wersje CV, powody odrzucenia i Twój lejek (niżej).
+- **Porównanie ofert** – gdy masz ofertę: kwoty na rękę, warunki, opinie o firmach i termin odpowiedzi obok siebie (Pipeline → Porównaj oferty).
+- **Rynek** – co prowadzi do rozmowy (ocena i wiek oferty, kanał, wersja CV), odmowy, widełki, technologie, braki, źródła, kanały aplikacji, wersje CV, powody odrzucenia i Twój lejek (niżej).
 - **Kalkulator** – B2B ↔ UoP „na rękę” (niżej).
 
 | Skrzynka | Pipeline (kanban) |
