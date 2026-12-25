@@ -33,6 +33,24 @@ describe("salary", () => {
     expect(parseSalaryText("bez widełek")).toBeUndefined();
   });
 
+  it("does not take the 2 of B2B, percents or weekly hours for money", () => {
+    expect(parseSalaryText("160 zł/h B2B")).toMatchObject({ min: 160, max: 160, period: "hour", contract: "b2b" });
+    expect(parseSalaryText("B2B: 150-180 zł/h")).toMatchObject({ min: 150, max: 180, period: "hour" });
+    expect(parseSalaryText("od 22 000 zł netto B2B")).toEqual({ min: 22000, currency: "PLN", period: "month", gross: false, contract: "b2b" });
+    expect(parseSalaryText("1200 zł/dzień + 23% VAT")).toMatchObject({ min: 1200, max: 1200, period: "day", contract: "b2b" });
+    expect(parseSalaryText("25 000 zł, 40h/tydz.")).toMatchObject({ min: 25000, max: 25000, period: "month" });
+  });
+
+  it("reads thousands, yearly pay and the contract", () => {
+    expect(parseSalaryText("20-25k PLN B2B")).toMatchObject({ min: 20000, max: 25000, period: "month" });
+    expect(parseSalaryText("25 tys. zł brutto UoP")).toMatchObject({ min: 25000, contract: "uop", gross: true });
+    expect(normalizeSalary(parseSalaryText("240 000 PLN rocznie UoP")!).monthlyPln).toEqual({ min: 20000, max: 20000 });
+    expect(parseSalaryText("90,000 - 120,000 USD per year")).toMatchObject({ min: 90000, max: 120000, period: "year", currency: "USD" });
+    expect(parseSalaryText("18 000,00 - 22 000,50 zł")).toMatchObject({ min: 18000, max: 22000.5 });
+    expect(parseSalaryText("160 zł")).toMatchObject({ period: "hour" });
+    expect(parseSalaryText("20 000 zł, UoP lub B2B")?.contract).toBeUndefined();
+  });
+
   it("keeps an open-ended range open", () => {
     expect(parseSalaryText("From 24 600 PLN", "uop")).toEqual({ min: 24600, currency: "PLN", period: "month", contract: "uop", gross: undefined });
     expect(parseSalaryText("od 20 000 zł")?.max).toBeUndefined();

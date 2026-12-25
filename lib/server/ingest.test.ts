@@ -37,6 +37,32 @@ describe("ingest", () => {
     expect(job.salaries[0].monthlyPln).toEqual({ min: 20000, max: 25000 });
   });
 
+  it("keeps two jobs of one agency apart, but not a re-posted one", () => {
+    const db = emptyDb();
+    const base = { title: "Java Developer", company: "Agencja", source: "pracuj" as const };
+    const bank = "Klient bankowy szuka programisty systemu płatności, wymagana znajomość Kafka, Oracle, Spring, transakcje rozproszone, bezpieczeństwo, regulacje finansowe, praca hybrydowa Warszawa centrum, zespół dwunastu osób";
+    const shop = "Sklep internetowy rozwija platformę zakupową, potrzebne doświadczenie AWS, Lambda, DynamoDB, mikroserwisy, wyszukiwarka Elasticsearch, wysoki ruch sezonowy, testy obciążeniowe, dyżury, budżet szkoleniowy, startup";
+    const add = (url: string, description: string) => ingest(db, [{ ...base, url, description }], DEFAULT_PROFILE, rates);
+    expect(add("https://a/1", bank).added).toHaveLength(1);
+    expect(add("https://a/2", shop).added).toHaveLength(1);
+    expect(add("https://a/3", `${bank} od zaraz`).merged).toBe(1);
+    expect(add("https://a/2", bank).merged).toBe(1);
+    // Different pay for the same contract tells them apart too.
+    const pay = (min: number, max: number) => [{ min, max, currency: "PLN", period: "month" as const, contract: "b2b" as const }];
+    const other = { ...base, company: "Druga agencja" };
+    expect(ingest(db, [{ ...other, url: "https://b/1", salaries: pay(18000, 20000) }, { ...other, url: "https://b/2", salaries: pay(28000, 30000) }], DEFAULT_PROFILE, rates).added).toHaveLength(2);
+  });
+
+  it("repairs pay an earlier version misread and takes the contact from the text", () => {
+    const db = emptyDb();
+    const offer = { title: "Java Dev", company: "Acme", url: "https://a/9", source: "pracuj" as const, description: "Pytania: praca@acme.example, dane osobowe: rodo@acme.example" };
+    const job = ingest(db, [offer], DEFAULT_PROFILE, rates).added[0];
+    expect(job.contact).toEqual({ email: "praca@acme.example" });
+    job.salaries = [{ min: 160, max: 2, currency: "PLN", period: "hour" }];
+    ingest(db, [{ ...offer, salaries: [{ min: 160, max: 160, currency: "PLN", period: "hour" }] }], DEFAULT_PROFILE, rates);
+    expect(job.salaries[0].max).toBe(160);
+  });
+
   it("skips filtered offers unless forced", () => {
     const db = emptyDb();
     const input = { title: "Junior Tester", company: "X", url: "https://x", source: "linkedin" as const };

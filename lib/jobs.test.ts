@@ -26,6 +26,11 @@ describe("jobKey", () => {
     expect(jobKey("Senior Java Developer (m/f/d)", "Allegro sp. z o.o.")).toBe(jobKey("Senior Java Developer", "ALLEGRO"));
     expect(jobKey("Senior Java Developer", "Allegro")).not.toBe(jobKey("Java Developer", "Allegro"));
   });
+
+  it("reads the level wherever the title has it", () => {
+    const key = jobKey("Senior Java Developer", "Acme");
+    for (const t of ["Java Developer (Senior)", "Sr. Java Developer", "Starszy Java Developer"]) expect(jobKey(t, "Acme")).toBe(key);
+  });
 });
 
 describe("parsing hints", () => {
@@ -44,6 +49,13 @@ describe("filterReason", () => {
   it("keeps matching offers and remote ones anywhere", () => {
     expect(filterReason({ ...base, location: "Kraków", workMode: "hybrid" }, profile)).toBeUndefined();
     expect(filterReason({ ...base, location: "Gdańsk", workMode: "remote" }, profile)).toBeUndefined();
+  });
+
+  it("knows English and regional names of cities", () => {
+    const p: Profile = { ...DEFAULT_PROFILE, modeLocations: { hybrid: ["Warszawa", "Kraków", "Gdańsk"] } };
+    for (const location of ["Warsaw", "Cracow, Poland", "Trójmiasto", "Gdansk"]) expect(filterReason({ ...base, location, workMode: "hybrid" }, p)).toBeUndefined();
+    expect(filterReason({ ...base, location: "Poznań", workMode: "hybrid" }, p)).toMatch(/lokalizacja/);
+    expect(filterReason({ ...base, location: "Warszawa", workMode: "hybrid" }, { ...p, modeLocations: { hybrid: ["Warsaw"] } })).toBeUndefined();
   });
 
   it("limits hybrid and office to their own cities, never remote", () => {

@@ -93,25 +93,46 @@ export function completeFromText(salaries: Salary[], text: string): Salary[] {
  * "160–230 zł netto (+ VAT) / godz.", "15 000 - 20 000 PLN brutto / mies.", "25 000 zł brutto / mies."
  */
 export function parseSalaryText(text: string, contractHint?: Contract): Salary | undefined {
-  const t = text.replace(/ | /g, " ").toLowerCase();
-  const nums = [...t.matchAll(/(\d[\d\s]*(?:[.,]\d+)?)/g)]
-    .map((m) => Number(m[1].replace(/\s/g, "").replace(",", ".")))
-    .filter((n) => n > 0);
-  if (!nums.length) return undefined;
-  const period: Period = /godz|\/ ?h\b|hour|hr\./.test(t)
-    ? "hour"
-    : /dzie|day/.test(t)
-      ? "day"
-      : /rok|year|annual/.test(t)
-        ? "year"
-        : "month";
+  const raw = text.replace(/\s/g, " ").toLowerCase();
+  // Digits that are not money: the 2 of "B2B", "+ 23% VAT", "40 h/tydz.".
+  const t = raw.replace(/\bb2b\b/g, " ").replace(/\d+(?:[.,]\d+)?\s*%/g, " ").replace(/\d+\s*(?:h|godz\.?|godzin)\s*(?:\/|na|w)\s*tydz\S*/g, " ");
+  const found = [...t.matchAll(/(\d[\d ]*(?:[.,]\d+)*)\s*(k\b|tys)?/g)].map((m) => ({ n: amount(m[1]), thousands: !!m[2] })).filter((x) => x.n > 0);
+  if (!found.length) return undefined;
+  // "20-25k": the "k" belongs to both ends.
+  const thousands = found.slice(0, 2).some((x) => x.thousands);
+  const nums = found.map((x) => (x.thousands || (thousands && x.n < 1000) ? x.n * 1000 : x.n));
   const currency = /€|eur/.test(t) ? "EUR" : /\$|usd/.test(t) ? "USD" : /£|gbp/.test(t) ? "GBP" : "PLN";
+  const named: Period | undefined = /godz|\/ ?h\b|hour|\/ ?hr\b|hr\./.test(t)
+    ? "hour"
+    : /dzie|day|\/ ?md\b/.test(t)
+      ? "day"
+      : /rok|rocz|year|annual/.test(t)
+        ? "year"
+        : /mies|month/.test(t)
+          ? "month"
+          : undefined;
+  // "160 zł" without a period cannot be a month's pay.
+  const period = named ?? (currency === "PLN" && Math.max(...nums.slice(0, 2)) < 1000 ? "hour" : "month");
   const gross = /brutto|gross/.test(t) ? true : /netto|net\b/.test(t) ? false : undefined;
-  const contract: Contract | undefined = /vat|b2b/.test(t) ? "b2b" : contractHint;
+  const b2b = /vat|b2b/.test(raw);
+  const uop = /\buop\b|umow\S* o prac/.test(raw);
+  // One amount for both contracts does not say which one it is for.
+  const contract: Contract | undefined = b2b && uop ? contractHint : b2b ? "b2b" : uop ? "uop" : contractHint;
   // One number with "od" / "from" is only the bottom of the range, with "do" / "up to" only the top.
   if (nums.length === 1) {
     if (/(^|[^\p{L}])(od|from)\s*[€$£]?\s*\d/u.test(t)) return { min: nums[0], currency, period, gross, contract };
     if (/(^|[^\p{L}])(do|up to)\s*[€$£]?\s*\d/u.test(t)) return { max: nums[0], currency, period, gross, contract };
   }
-  return { min: nums[0], max: nums[1] ?? nums[0], currency, period, gross, contract };
+  // A smaller second number is something else (a bonus, days off), not the top of the range.
+  return { min: nums[0], max: nums[1] >= nums[0] ? nums[1] : nums[0], currency, period, gross, contract };
 }
+
+/** "20 000", "20.000", "90,000" and "18 000,50" as numbers. */
+function amount(s: string): number {
+  const compact = s.replace(/ /g, "");
+  const grouped = compact.match(/^(\d{1,3}(?:[.,]\d{3})+)([.,]\d{1,2})?$/);
+  return grouped ? Number(grouped[1].replace(/[.,]/g, "") + (grouped[2] ?? "").replace(",", ".")) : Number(compact.replace(",", "."));
+}
+
+/** A range saved by an earlier version that misread the text (a top of 2 from "B2B", 25 zł a month from "25k"). */
+export const isBrokenSalary = (s: Salary) => (s.min != null && s.max != null && s.max < s.min) || (!!s.monthlyPln && !s.monthlyPln.max && !s.monthlyPln.min);
