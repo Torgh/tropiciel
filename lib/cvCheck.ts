@@ -66,6 +66,9 @@ export function figuresOf(text: string): string[] {
   const t = text
     .replace(/https?:\/\/\S+|(?:www\.|linkedin\.com|github\.com)\S*/gi, " ")
     .replace(new RegExp(EMAIL.source, "g"), " ")
+    // Of a date only the year counts: "03.2021" and "March 2021" are the same.
+    .replace(/(?<!\d)(?:\d{1,2}[./])?\d{1,2}[./]((?:19|20)\d\d)(?!\d)/g, "; $1; ")
+    .replace(/(?<![\d.,])\d{1,3}(?:,\d{3})+(?![\d,])/g, (m) => m.replace(/,/g, ""))
     .replace(/(^|[^\d])(\d{1,3}(?:[  ]\d{3})+)(?!\d)/g, (m, before: string, n: string) => (n.replace(/\D/g, "").length < 9 ? before + n.replace(/\D/g, "") : m))
     .replace(PHONE, (m) => (m.replace(/\D/g, "").length >= 9 && !/^(19|20)\d\d\D+(19|20)\d\d/.test(m) ? " " : m));
   return [...t.matchAll(/(?<![\p{L}\d.,])\d+(?:[.,]\d+)?/gu)].map((m) => m[0].replace(",", ".").replace(/^0+(?=\d)/, ""));
