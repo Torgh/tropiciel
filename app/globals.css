@@ -1152,6 +1152,40 @@ a.rating:hover {
   font: 13px/1.5 ui-monospace, "Cascadia Mono", monospace;
 }
 
+/* ───────── sending one application ───────── */
+.send-page {
+  max-width: 860px;
+}
+.send-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.send-head h1,
+.send-head p {
+  margin: 0;
+}
+.send-answer {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.actions-row + .send-answer {
+  margin-top: 12px;
+}
+.send-answer p {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+}
+.send-answer .btn {
+  flex: none;
+}
+
 /* ───────── CV check and comparison ───────── */
 .cv-check {
   border: 1px solid var(--border);

@@ -1,0 +1,160 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { localDay } from "@/lib/format";
+import { sendQueue } from "@/lib/jobs";
+import { markdownToText } from "@/lib/markdown";
+import { answersOf, isReferralStep, peopleSearch, REFERRAL_DAYS, referralDraft, referralStep } from "@/lib/send";
+import { CHANNEL_LABEL, CHANNELS, type Channel, type Job } from "@/lib/types";
+import { useBoard } from "./api";
+import { CvCheckBox } from "./CvCheckBox";
+import { TopNav } from "./Nav";
+import { TailorButton, TailorProvider } from "./Tailor";
+import { CopyPrompt } from "./ui";
+
+/** One application on one screen: check, ask someone there, attach, paste, send, next. The user does the sending. */
+export function SendPage({ id }: { id?: string }) {
+  const router = useRouter();
+  const { data, error, load, update } = useBoard();
+  if (!data) return <div className="app"><TopNav active="today" /><div className="page">{error ? <p className="error">{error}</p> : <p className="muted">Wczytuję…</p>}</div></div>;
+
+  const queue = sendQueue(data.jobs, Date.parse(data.now));
+  const job = data.jobs.find((j) => j.id === (id ?? queue[0]?.jobId));
+  const rest = queue.filter((q) => q.jobId !== job?.id);
+  const next = rest[0] && data.jobs.find((j) => j.id === rest[0].jobId);
+  const sent = !!job && ["applied", "interview", "offer"].includes(job.status);
+
+  return (
+    <TailorProvider onDone={load}>
+      <div className="app">
+        <TopNav active="today" />
+        <div className="page send-page">
+          {error && <p className="error">{error}</p>}
+          {!job ? (
+            <section className="panel">
+              <h1>Nic nie czeka na wysłanie</h1>
+              <p>Oznacz w Skrzynce oferty jako ciekawe, a trafią do kolejki.</p>
+              <Link className="btn primary" href="/">Wróć do Dziś</Link>
+            </section>
+          ) : (
+            <>
+              <header className="send-head">
+                <div>
+                  <h1>{job.title}</h1>
+                  <p className="muted">
+                    {job.company} · <Link href={`/?job=${job.id}`}>szczegóły oferty</Link>
+                  </p>
+                </div>
+                {next && !sent && (
+                  <Link className="btn" href={`/send?id=${next.id}`}>
+                    Pomiń, następna ({rest.length})
+                  </Link>
+                )}
+              </header>
+              {sent ? (
+                <section className="panel">
+                  <h2>Wysłane</h2>
+                  <p>Tropiciel przypomni o sobie, jeśli firma nie odpowie.</p>
+                  <div className="actions-row">
+                    {next ? (
+                      <button className="btn primary" onClick={() => router.push(`/send?id=${next.id}`)}>
+                        Następna: {next.title}, {next.company}
+                      </button>
+                    ) : (
+                      <Link className="btn primary" href="/">To była ostatnia, wróć do Dziś</Link>
+                    )}
+                  </div>
+                </section>
+              ) : (
+                <Steps
+                  key={job.id}
+                  job={job}
+                  cvText={data.profile.cvText}
+                  skills={data.profile.skills}
+                  onUpdate={(patch) => update([job.id], patch)}
+                  onSent={(channel) => {
+                    update([job.id], { status: "applied", appliedAt: localDay(), channel, ...(isReferralStep(job) && { nextStep: null }) });
+                  }}
+                />
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </TailorProvider>
+  );
+}
+
+function Steps({ job, cvText, skills, onUpdate, onSent }: { job: Job; cvText?: string; skills: string[]; onUpdate: (patch: Pick<Job, "nextStep">) => void; onSent: (channel: Channel) => void }) {
+  const [channel, setChannel] = useState<Channel>(job.channel ?? "portal");
+  const docs = job.documents ?? {};
+  const answers = docs.answers ? answersOf(docs.answers.markdown) : [];
+  const step = referralStep(job);
+  const query = `id=${job.id}&doc=`;
+  return (
+    <>
+      <section className="panel">
+        <h2>1. Sprawdź CV</h2>
+        {docs.cv ? <CvCheckBox job={job} cvText={cvText} skills={skills} /> : <p>Nie ma jeszcze CV dopasowanego do tej oferty.</p>}
+        <div className="actions-row">
+          <TailorButton jobs={[job]} />
+          {docs.cv && <Link className="btn small" href={`/?job=${job.id}`}>Popraw dokumenty</Link>}
+        </div>
+      </section>
+
+      <section className="panel">
+        <h2>2. Kogo tam znasz?</h2>
+        <p>Zanim wyślesz formularz, sprawdź, czy ktoś z {job.company} może Cię polecić. Jeśli nie, napisz do osoby, która prowadzi rekrutację.</p>
+        <div className="actions-row">
+          <a className="btn small" href={peopleSearch(job.company)} target="_blank" rel="noreferrer">Szukaj osób na LinkedIn</a>
+          <CopyPrompt label="Kopiuj prośbę o polecenie" text={referralDraft(job)} />
+          {docs.message && <CopyPrompt label="Kopiuj wiadomość do rekrutera" text={markdownToText(docs.message.markdown)} />}
+          {step && (
+            <button className="btn small" onClick={() => { onUpdate({ nextStep: step }); setChannel("referral"); }}>
+              Zapytałem(-am), przypomnij za {REFERRAL_DAYS} dni
+            </button>
+          )}
+        </div>
+        {job.nextStep && <p className="muted small">Zaplanowane: {job.nextStep.text}{job.nextStep.date && `, ${job.nextStep.date}`}</p>}
+      </section>
+
+      <section className="panel">
+        <h2>3. Wypełnij formularz</h2>
+        <div className="actions-row">
+          <a className="btn primary" href={job.url} target="_blank" rel="noreferrer">Otwórz ogłoszenie</a>
+          {docs.cv && <a className="btn" href={`/print?${query}cv`} target="_blank" rel="noreferrer">CV: PDF</a>}
+          {docs.cv && <a className="btn" href={`/api/docs?${query}cv&format=docx`}>CV: DOCX</a>}
+          {docs.letter && <a className="btn" href={`/print?${query}letter`} target="_blank" rel="noreferrer">List: PDF</a>}
+          {docs.letter && <CopyPrompt label="Kopiuj list" text={markdownToText(docs.letter.markdown)} />}
+        </div>
+        {answers.map((a, i) => (
+          <div key={i} className="send-answer">
+            <div>
+              {a.question && <b>{a.question}</b>}
+              <p>{a.text}</p>
+              {a.blank && <span className="error small">Uzupełnij przed wklejeniem</span>}
+            </div>
+            <CopyPrompt label="Kopiuj" text={a.text} />
+          </div>
+        ))}
+      </section>
+
+      <section className="panel">
+        <h2>4. Zapisz wysłanie</h2>
+        <div className="actions-row">
+          <label className="send-channel">
+            Jak wysłane{" "}
+            <select value={channel} onChange={(e) => setChannel(e.target.value as Channel)}>
+              {CHANNELS.map((c) => (
+                <option key={c} value={c}>{CHANNEL_LABEL[c]}</option>
+              ))}
+            </select>
+          </label>
+          <button className="btn yes" onClick={() => onSent(channel)}>Wysłane</button>
+        </div>
+      </section>
+    </>
+  );
+}
