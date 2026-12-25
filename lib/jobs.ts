@@ -266,6 +266,8 @@ export interface Todo {
   /** The same without the offer's name, for lists that show the offer beside it. */
   short: string;
   date?: string;
+  /** Reminded often enough: closing the offer is the likely next step. */
+  giveUp?: boolean;
 }
 
 export const ACTIVE: Status[] = ["interesting", "applying", "applied", "interview", "offer"];
@@ -314,9 +316,10 @@ export function todos(jobs: Job[], cvHash: string | undefined, now = Date.now(),
       out.push({ jobId: j.id, kind: "follow_up", text: `${short}: ${who}`, short });
     } else if (fu?.giveUp) {
       const short = `Cisza mimo ${MAX_FOLLOW_UPS} przypomnień – rozważ zamknięcie`;
-      out.push({ jobId: j.id, kind: "follow_up", text: `${short}: ${who}`, short });
+      out.push({ jobId: j.id, kind: "follow_up", text: `${short}: ${who}`, short, giveUp: true });
     }
-    if (j.status === "interview" && (!talk || nextTalk) && !j.documents?.prep) {
+    // Only a task planned (homework): there is no talk to prepare for yet.
+    if (j.status === "interview" && (steps.length ? !!nextTalk : true) && !j.documents?.prep) {
       out.push({ jobId: j.id, kind: "interview_prep", text: `Przygotuj się do rozmowy: ${who}`, short: "Przygotuj się do rozmowy", date: nextTalk?.date });
     }
     if (j.status === "interesting" || j.status === "applying") {

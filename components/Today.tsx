@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { agoTime, localDay, newOffers } from "@/lib/format";
+import { agoTime, localDay, newOffers, plural } from "@/lib/format";
 import { computeFunnel } from "@/lib/insights";
 import { runProblems } from "@/lib/digest";
-import { ACTIVE, compareJobs, hotOffers, sendQueue, targetsToCheck, techMatch, type QueueItem, type Todo } from "@/lib/jobs";
+import { ACTIVE, compareJobs, techMatch, type Todo } from "@/lib/jobs";
 import { bestOnHand, formatOnHand, onHandRange, type B2bSettings } from "@/lib/pay";
+import { dayPlan, dueLabel, URGENCY, type PlanItem } from "@/lib/plan";
 import { formatSalary } from "@/lib/salary";
 import { STATUS_LABEL, WEEKLY_GOAL, WORK_MODE_LABEL, type Job, type Status } from "@/lib/types";
 import type { BoardData } from "@/lib/view";
@@ -33,6 +34,12 @@ const TODO_LOOK: Record<Todo["kind"], { icon: IconName; tone: string; action: st
 
 interface Task {
   key: string;
+  /** The offer whose name opens its card. */
+  jobId?: string;
+  /** An application from the queue: "Wyślij" and a quiet way to tick it off. */
+  send?: Job;
+  /** One line for several offers: each name opens its card. */
+  people?: Job[];
   icon: IconName;
   tone: string;
   title: string;
@@ -44,26 +51,11 @@ interface Task {
   prompt?: string;
 }
 
-const HOT_SHOWN = 3;
-
 const TARGETS_PROMPT =
   "Zaproponuj 20-30 firm docelowych do Tropiciela na podstawie mojego CV i profilu: sprawdź w sieci, że zatrudniają na takie role, podaj powód i stronę kariery (najlepiej Greenhouse, Lever albo Ashby). Zapisz tylko te, które zatwierdzę."
 
-/** The todos listed one by one: research is one line, and a waiting offer already in the queue is not repeated. */
-const shownTodos = (todos: Todo[], queue: QueueItem[]) => todos.filter((t) => t.kind !== "research" && !(t.kind === "stuck" && queue.some((q) => q.jobId === t.jobId)));
-
-/** How many lines the "Do zrobienia" list has: the header badge shows the same number. */
-export function todayCount(data: Pick<BoardData, "todos" | "jobs" | "now" | "profile">): number {
-  const now = Date.parse(data.now);
-  const queue = sendQueue(data.jobs, now);
-  const targets = targetsToCheck(data.profile.targetCompanies, now).length ? 1 : 0;
-  const research = data.todos.some((t) => t.kind === "research") ? 1 : 0;
-  const fresh = data.jobs.some((j) => j.status === "new") ? 1 : 0;
-  const noTargets = data.profile.cvFileName && !data.profile.targetCompanies?.length ? 1 : 0;
-  return shownTodos(data.todos, queue).length + queue.length + research + fresh + targets + noTargets + Math.min(HOT_SHOWN, hotOffers(data.jobs, now).length);
-}
-
-const PLURAL = (n: number) => (n === 1 ? "rzecz" : "rzeczy");
+/** Entries shown at once under the first one; the others wait behind a button. */
+const NEXT_SHOWN = 3;
 
 /** The start screen: what to do today, the best new offers to decide on, and where things stand. */
 export function Today({
@@ -84,6 +76,7 @@ export function Today({
   onReload: () => void;
 }) {
   const [now] = useState(() => Date.parse(data.now));
+  const [showRest, setShowRest] = useState(false);
   const jobs = data.jobs;
   const router = useRouter();
   const byId = new Map(jobs.map((j) => [j.id, j]));
@@ -91,95 +84,116 @@ export function Today({
   const unrated = fresh.filter((j) => !j.fit).length;
   const demo = jobs.filter((j) => j.demo).length;
 
-  // Research is Claude's job: one line for all the companies instead of one per company.
-  const research = data.todos.filter((t) => t.kind === "research");
-  const queue = sendQueue(jobs, now);
-  const targets = targetsToCheck(data.profile.targetCompanies, now);
-  const tasks: Task[] = shownTodos(data.todos, queue).map((t) => {
-    const look = TODO_LOOK[t.kind];
-    const j = byId.get(t.jobId);
-    const when = t.date ? ` · ${t.date.slice(8, 10)}.${t.date.slice(5, 7)}` : "";
-    return {
-      key: `${t.jobId}${t.kind}${t.date ?? ""}${t.short}`,
-      icon: look.icon,
-      tone: look.tone,
-      title: t.short + when,
-      sub: j ? `${j.title} · ${j.company}` : undefined,
-      action: look.action,
-      onAct: () => (t.kind === "decide" ? router.push("/offers") : onOpen(t.jobId)),
-    };
-  });
-  if (research.length) {
-    const names = research.map((t) => byId.get(t.jobId)?.company).filter(Boolean);
-    tasks.push({
-      key: "research",
-      icon: "building",
-      tone: "calm",
-      title: research.length === 1 ? `Claude sprawdzi firmę ${names[0]}` : `Claude sprawdzi ${research.length} ${research.length % 10 >= 2 && research.length % 10 <= 4 && (research.length % 100 < 12 || research.length % 100 > 14) ? "firmy" : "firm"}`,
-      sub: `${research.length > 1 ? `${names.join(", ")} – ` : ""}przy najbliższym „co nowego w Tropicielu?” (opinie, czym się zajmują)`,
-    });
-  }
-  if (targets.length) {
-    tasks.push({
-      key: "targets",
-      icon: "building",
-      tone: "info",
-      title: targets.length === 1 ? `Sprawdź stronę kariery: ${targets[0].name}` : `Sprawdź strony kariery firm docelowych (${targets.length})`,
-      sub: targets.map((t) => t.name).join(", "),
-      action: "Sprawdzone",
-      onAct: async () => {
-        await api("/api/targets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ names: targets.map((t) => t.name) }) }).catch(() => undefined);
-        onReload();
-      },
-      links: targets.filter((t) => /^https?:\/\//i.test(t.careersUrl ?? "")).map((t) => ({ label: t.name, url: t.careersUrl! })),
-    });
-  }
-  // Applications sent straight to chosen employers answer more often than a portal's list, so an empty list is worth a line.
-  if (data.profile.cvFileName && !data.profile.targetCompanies?.length) {
-    tasks.push({
-      key: "no-targets",
-      icon: "target",
-      tone: "calm",
-      title: "Wybierz 20-30 firm, w których chcesz pracować",
-      sub: "Skan będzie pilnował ich stron kariery. Claude zaproponuje listę, a Ty ją zatwierdzisz.",
-      prompt: TARGETS_PROMPT,
-    });
-  }
-  for (const j of hotOffers(data.jobs, now).slice(0, HOT_SHOWN)) {
-    tasks.unshift({
-      key: `hot-${j.id}`,
-      icon: "sparkle",
-      tone: "warn",
-      title: `Świeża i dobra: ${j.title}`,
-      sub: [j.company, j.fit && `ocena ${j.fit.score}`, "aplikuj dziś, zanim zbierze się kolejka"].filter(Boolean).join(" · "),
-      action: "Zobacz",
-      onAct: () => onOpen(j.id),
-    });
-  }
-  if (fresh.length) {
-    const ready = fresh.filter((j) => j.documents?.cv).length;
-    const good = fresh.filter((j) => (j.fit?.score ?? 0) >= 65).length;
-    tasks.push({
-      key: "inbox",
-      icon: "sparkle",
-      tone: "good",
-      title: `Zdecyduj o ${fresh.length} ${fresh.length === 1 ? "nowej ofercie" : "nowych ofertach"}`,
-      sub: ready
-          ? `${ready} z gotowym CV${unrated ? `, ${unrated} bez oceny` : ""}`
-          : unrated
-        ? `${unrated} bez oceny – napisz w Claude „oceń nowe oferty w Tropicielu”`
-        : good
-          ? `${good} z oceną 65+`
-          : "Wszystkie ocenione",
-      action: "Otwórz Skrzynkę",
-      onAct: () => onTab("inbox"),
-    });
-  }
+  const plan = dayPlan(data);
+  const today = localDay(new Date(now));
+  const toTask = (x: PlanItem): Task => {
+    switch (x.type) {
+      case "todo": {
+        const look = TODO_LOOK[x.todo.kind];
+        const j = byId.get(x.todo.jobId);
+        const d = x.todo.date;
+        const when = d && (x.todo.kind === "debrief" ? `${d.slice(8, 10)}.${d.slice(5, 7)}` : dueLabel(d, today));
+        // An overdue title says so already: how long goes to the second line.
+        const late = !!d && d < today && x.todo.kind !== "debrief";
+        return {
+          key: x.key,
+          icon: look.icon,
+          tone: late ? "bad" : look.tone,
+          title: x.todo.short + (when && !late ? ` · ${when}` : ""),
+          sub: [j?.title, j?.company, late && when].filter(Boolean).join(" · "),
+          action: look.action,
+          onAct: () => (x.todo.kind === "decide" ? router.push("/offers") : onOpen(x.todo.jobId)),
+        };
+      }
+      case "followUps": {
+        const n = x.jobIds.length;
+        return { key: x.key, icon: "mail", tone: "warn", title: `Przypomnij się w ${n} firmach, które milczą`, people: x.jobIds.map((id) => byId.get(id)!).filter(Boolean) };
+      }
+      case "send": {
+        const j = byId.get(x.item.jobId)!;
+        return { key: x.key, icon: "send", tone: x.item.ready ? "good" : "calm", title: `Wyślij aplikację: ${j.title}`, sub: [j.company, ...x.item.why, !x.item.ready && "brak dopasowanego CV"].filter(Boolean).join(" · "), send: j };
+      }
+      case "hot": {
+        const j = byId.get(x.jobId)!;
+        return {
+          key: x.key,
+          icon: "sparkle",
+          tone: "warn",
+          title: `Świeża i dobra: ${j.title}`,
+          sub: [j.company, j.fit && `ocena ${j.fit.score}`, "aplikuj dziś, zanim zbierze się kolejka"].filter(Boolean).join(" · "),
+          action: "Zobacz",
+          onAct: () => onOpen(j.id),
+        };
+      }
+      case "inbox": {
+        const ready = fresh.filter((j) => j.documents?.cv).length;
+        const good = fresh.filter((j) => (j.fit?.score ?? 0) >= 65).length;
+        return {
+          key: x.key,
+          icon: "sparkle",
+          tone: "good",
+          title: `Zdecyduj o ${fresh.length} ${fresh.length === 1 ? "nowej ofercie" : "nowych ofertach"}`,
+          sub: ready
+            ? `${ready} z gotowym CV${unrated ? `, ${unrated} bez oceny` : ""}`
+            : unrated
+              ? `${unrated} bez oceny, napisz w Claude „oceń nowe oferty w Tropicielu”`
+              : good
+                ? `${good} z oceną 65+`
+                : "Wszystkie ocenione",
+          action: "Otwórz Skrzynkę",
+          onAct: () => onTab("inbox"),
+        };
+      }
+      case "targets": {
+        const { targets } = x;
+        return {
+          key: x.key,
+          icon: "building",
+          tone: "info",
+          title: targets.length === 1 ? `Sprawdź stronę kariery: ${targets[0].name}` : `Sprawdź strony kariery firm docelowych (${targets.length})`,
+          sub: targets.map((t) => t.name).join(", "),
+          action: "Sprawdzone",
+          onAct: async () => {
+            await api("/api/targets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ names: targets.map((t) => t.name) }) }).catch(() => undefined);
+            onReload();
+          },
+          links: targets.filter((t) => /^https?:\/\//i.test(t.careersUrl ?? "")).map((t) => ({ label: t.name, url: t.careersUrl! })),
+        };
+      }
+      // Applications sent straight to chosen employers answer more often than a portal's list, so an empty list is worth a line.
+      case "noTargets":
+        return {
+          key: x.key,
+          icon: "target",
+          tone: "calm",
+          title: "Wybierz 20-30 firm, w których chcesz pracować",
+          sub: "Skan będzie pilnował ich stron kariery. Claude zaproponuje listę, a Ty ją zatwierdzisz.",
+          prompt: TARGETS_PROMPT,
+        };
+      // Research is Claude's job: one line for all the companies.
+      case "research": {
+        const names = x.jobIds.map((id) => byId.get(id)?.company).filter(Boolean);
+        return {
+          key: x.key,
+          icon: "building",
+          tone: "calm",
+          title: names.length === 1 ? `Claude sprawdzi firmę ${names[0]}` : `Claude sprawdzi ${names.length} ${plural(names.length, "firmę", "firmy", "firm")}`,
+          sub: `${names.length > 1 ? `${names.join(", ")}: ` : ""}przy najbliższym „co nowego w Tropicielu?” (opinie, czym się zajmują)`,
+        };
+      }
+    }
+  };
+  const first = plan[0] && plan[0].urgency < URGENCY.calm ? toTask(plan[0]) : undefined;
+  const others = plan.slice(first ? 1 : 0);
+  // Only what is due comes right after; a single leftover is not worth a button.
+  const due = others.filter((x) => x.urgency < URGENCY.sorting).slice(0, NEXT_SHOWN);
+  const rest = others.filter((x) => !due.includes(x));
+  const waiting = plan.flatMap((x) => (x.type === "send" && !x.item.ready ? [byId.get(x.item.jobId)!] : []));
+  const row = (x: PlanItem) => <TaskRow key={x.key} task={toTask(x)} onOpen={onOpen} onUpdate={onUpdate} />;
 
   const best = [...fresh].sort(compareJobs).slice(0, 3);
   const date = new Date(now).toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long" });
-  const total = tasks.length + queue.length;
-  const headline = total ? `${total} ${PLURAL(total)} na dziś` : "Na dziś nic pilnego";
+  const headline = first ? "Od czego zacząć" : "Na dziś nic pilnego";
   const last = data.lastScan;
   const problems = runProblems(last, data.morning, now);
 
@@ -213,40 +227,27 @@ export function Today({
 
         <div className="today-grid">
           <div className="today-main">
-            {queue.length > 0 && <SendQueue queue={queue} jobs={byId} onOpen={onOpen} onUpdate={onUpdate} />}
+            {first && (
+              <section className="panel tasks first-task" aria-label="Pierwszy krok">
+                <TaskRow task={first} onOpen={onOpen} onUpdate={onUpdate} main />
+              </section>
+            )}
 
-            {tasks.length > 0 && (
+            {others.length > 0 && (
               <section className="panel tasks" aria-labelledby="tasks-h">
-                <h2 id="tasks-h" className="eyebrow">
-                  Do zrobienia
-                </h2>
-                {tasks.map((t) => (
-                  <div key={t.key} className="task">
-                    <span className={`task-icon ${t.tone}`}>
-                      <Icon name={t.icon} size={20} />
-                    </span>
-                    <div className="task-text">
-                      <div className="task-title">{t.title}</div>
-                      {t.links?.length ? (
-                        <div className="task-sub task-links">
-                          {t.links.map((l) => (
-                            <a key={l.url} href={l.url} target="_blank" rel="noreferrer">
-                              {l.label}
-                            </a>
-                          ))}
-                        </div>
-                      ) : (
-                        t.sub && <div className="task-sub">{t.sub}</div>
-                      )}
-                    </div>
-                    {t.prompt && <CopyPrompt text={t.prompt} />}
-                    {t.action && (
-                      <button className="btn" onClick={t.onAct}>
-                        {t.action}
-                      </button>
-                    )}
-                  </div>
-                ))}
+                <div className="section-head">
+                  <h2 id="tasks-h" className="eyebrow">
+                    {due.length ? "Potem" : "Gdy masz chwilę"}
+                  </h2>
+                  {waiting.length > 0 && <TailorButton jobs={waiting} label={waiting.length === 1 ? `Dopasuj CV: ${waiting[0].company}` : `Dopasuj CV do wszystkich (${waiting.length})`} />}
+                </div>
+                {due.map(row)}
+                {rest.length > 1 && (
+                  <button className="task-more" aria-expanded={showRest} onClick={() => setShowRest((v) => !v)}>
+                    {showRest ? "Zwiń resztę" : `Pokaż resztę (${rest.length})`}
+                  </button>
+                )}
+                {(showRest || rest.length === 1) && rest.map(row)}
               </section>
             )}
 
@@ -278,42 +279,56 @@ export function Today({
   );
 }
 
-/** The few applications worth sending now: open the offer, send, tick off. */
-function SendQueue({ queue, jobs, onOpen, onUpdate }: { queue: QueueItem[]; jobs: Map<string, Job>; onOpen: (id: string) => void; onUpdate: (ids: string[], patch: JobUpdate, undoLabel?: string) => void }) {
-  const waiting = queue.filter((q) => !q.ready);
+/** One entry of the day. `main` is the first step: larger, with a filled button. */
+function TaskRow({ task: t, main, onOpen, onUpdate }: { task: Task; main?: boolean; onOpen: (id: string) => void; onUpdate: (ids: string[], patch: JobUpdate, undoLabel?: string) => void }) {
+  const send = t.send;
   return (
-    <section className="panel tasks" aria-labelledby="queue-h">
-      <div className="section-head">
-        <h2 id="queue-h" className="eyebrow">
-          Wyślij dziś
-        </h2>
-        {waiting.length > 0 && (
-          <TailorButton jobs={waiting.map((q) => jobs.get(q.jobId)!)} label={waiting.length === 1 ? "Dopasuj CV" : `Dopasuj CV do wszystkich (${waiting.length})`} />
+    <div className="task">
+      <span className={`task-icon ${t.tone}`}>
+        <Icon name={t.icon} size={20} />
+      </span>
+      <div className="task-text">
+        <div className="task-title">{t.title}</div>
+        {t.links?.length ? (
+          <div className="task-sub task-links">
+            {t.links.map((l) => (
+              <a key={l.url} href={l.url} target="_blank" rel="noreferrer">
+                {l.label}
+              </a>
+            ))}
+          </div>
+        ) : t.people ? (
+          <div className="task-sub task-links">
+            {t.people.map((j) => (
+              <button key={j.id} className="link" onClick={() => onOpen(j.id)} title={j.title}>
+                {j.company}
+              </button>
+            ))}
+          </div>
+        ) : (
+          t.sub && <div className="task-sub">{t.sub}</div>
+        )}
+        {send && (
+          <div className="task-sub task-links">
+            <button className="link" onClick={() => onOpen(send.id)}>
+              Szczegóły oferty
+            </button>
+            <SentButton quiet job={send} onSent={() => onUpdate([send.id], { status: "applied", appliedAt: localDay() }, "Zapisano jako wysłane")} />
+          </div>
         )}
       </div>
-      {queue.map((q) => {
-        const j = jobs.get(q.jobId)!;
-        return (
-          <div key={q.jobId} className="task">
-            <span className={`task-icon ${q.ready ? "good" : "calm"}`}>
-              <Icon name="send" size={20} />
-            </span>
-            <div className="task-text">
-              <div className="task-title">
-                <button className="offer-title" onClick={() => onOpen(j.id)}>
-                  {j.title}
-                </button>
-              </div>
-              <div className="task-sub">{[j.company, ...q.why, !q.ready && "brak dopasowanego CV"].filter(Boolean).join(" · ")}</div>
-            </div>
-            <Link className="btn primary" href={`/send?id=${j.id}`}>
-              Wyślij
-            </Link>
-            <SentButton job={j} onSent={() => onUpdate([j.id], { status: "applied", appliedAt: localDay() }, "Zapisano jako wysłane")} />
-          </div>
-        );
-      })}
-    </section>
+      {t.prompt && <CopyPrompt text={t.prompt} />}
+      {send && (
+        <Link className={`btn${main ? " primary" : ""}`} href={`/send?id=${send.id}`}>
+          Wyślij
+        </Link>
+      )}
+      {t.action && (
+        <button className={`btn${main ? " primary" : ""}`} onClick={t.onAct}>
+          {t.action}
+        </button>
+      )}
+    </div>
   );
 }
 
