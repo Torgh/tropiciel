@@ -1,8 +1,9 @@
-import { careersApi, filterReason, fold, jobKey, NEARBY, reasonGroup, stackMatch, TITLE_MISMATCH } from "../jobs";
-import { FALLBACK_RATES, normalizeSalary } from "../salary";
+import { careersApi, differentOffer, filterReason, fold, jobKey, NEARBY, reasonGroup, stackMatch, TITLE_MISMATCH } from "../jobs";
+import { FALLBACK_RATES, isBrokenSalary, normalizeSalary } from "../salary";
 import { SCANNABLE, type Db, type Job, type JobInput, type Profile, type ScanRecord, type ScanSourceResult, type SkippedOffer, type SourceId } from "../types";
 import { checkOffers } from "./alive";
 import { fetchJson } from "./http";
+import { contactInText } from "./jobOps";
 import { isSearchLink, SOURCE_IMPL } from "./sources";
 import { newId, readDb, readProfile, readSkipped, updateDb, writeSkipped } from "./store";
 
@@ -45,23 +46,35 @@ const canReapply = (job: Job, now: number) =>
 const isRepublished = (job: Job, input: JobInput) =>
   job.status === "closed" && job.closedReason === "expired" && !job.appliedAt && !!input.publishedAt && Date.parse(input.publishedAt) > Date.parse(job.statusChangedAt);
 
+/** Keys are worked out anew: those saved by an earlier version may differ. */
+const keyOf = (j: Job) => (j.demo ? j.key : jobKey(j.title, j.company));
+
+/** The card of the same offer: the same link, else the same title and company unless it is clearly another job there. */
+function findKnown(sameUrl: Job | undefined, sameKey: Job[], input: JobInput, salaries: Job["salaries"]): Job | undefined {
+  if (sameUrl && !isSearchLink(input.url)) return sameUrl;
+  // Portals word and price one offer differently, so only two offers of one portal are compared.
+  const other = (j: Job) => j.links.some((l) => l.source === input.source) && differentOffer(j, { description: input.description, salaries });
+  return sameKey.findLast((j) => !other(j));
+}
+
 /**
  * Puts offers on the board: new ones go to "Nowe", ones already there (from another portal or an
  * earlier scan) only gain the extra link and any data they were missing.
  */
 export function ingest(db: Db, inputs: JobInput[], profile: Profile, rates: Record<string, number>, opts: { force?: boolean; keywords?: string[] } = {}): IngestResult {
   const now = new Date().toISOString();
-  const byKey = new Map(Object.values(db.jobs).map((j) => [j.key, j]));
+  const byKey = new Map<string, Job[]>();
+  for (const j of Object.values(db.jobs)) byKey.set(keyOf(j), [...(byKey.get(keyOf(j)) ?? []), j]);
   const byUrl = new Map(Object.values(db.jobs).flatMap((j) => j.links.map((l) => [l.url, j] as const)));
   const res: IngestResult = { added: [], merged: 0, skipped: [] };
 
   for (const input of inputs) {
     if (!input.title || !input.company || !input.url) continue;
     const key = jobKey(input.title, input.company);
-    const known = byUrl.get(input.url) ?? byKey.get(key);
+    const salaries = (input.salaries ?? []).map((s) => normalizeSalary(s, rates));
+    const known = findKnown(byUrl.get(input.url), byKey.get(key) ?? [], input, salaries);
     const previous = known && canReapply(known, Date.parse(now)) ? known : undefined;
     const existing = previous ? undefined : known;
-    const salaries = (input.salaries ?? []).map((s) => normalizeSalary(s, rates));
     if (existing) {
       // A card added from a screenshot links to a search until the real offer link arrives.
       if (isSearchLink(existing.url) && !isSearchLink(input.url)) {
@@ -74,8 +87,9 @@ export function ingest(db: Db, inputs: JobInput[], profile: Profile, rates: Reco
       if (!existing.description && input.description) {
         existing.description = input.description;
         existing.descriptionFetchedAt = now;
+        existing.contact ??= contactInText(input.description);
       }
-      if (!existing.salaries.length && salaries.length) existing.salaries = salaries;
+      if ((!existing.salaries.length || existing.salaries.some(isBrokenSalary)) && salaries.length) existing.salaries = salaries;
       if (!existing.skills.length && input.skills?.length) {
         existing.skills = input.skills;
         existing.stackMatch = stackMatch(existing.skills, profile);
@@ -132,6 +146,7 @@ export function ingest(db: Db, inputs: JobInput[], profile: Profile, rates: Reco
       summary: input.summary,
       description: input.description,
       descriptionFetchedAt: input.description ? now : undefined,
+      contact: input.description ? contactInText(input.description) : undefined,
       publishedAt: input.publishedAt,
       firstPublishedAt: earliest(input.firstPublishedAt, input.publishedAt),
       expiresAt: input.expiresAt,
@@ -145,7 +160,7 @@ export function ingest(db: Db, inputs: JobInput[], profile: Profile, rates: Reco
       stackMatch: stackMatch(skills, profile),
     };
     db.jobs[job.id] = job;
-    byKey.set(key, job);
+    byKey.set(key, [...(byKey.get(key) ?? []), job]);
     byUrl.set(input.url, job);
     res.added.push(job);
   }
@@ -193,7 +208,10 @@ const SKIPPED_MAX = 600;
 /** The filtered-out offers after a scan: one per role, the newest reason, the merely off-topic titles last. */
 export function mergeSkipped(old: SkippedOffer[], fresh: IngestResult["skipped"], onBoard: Set<string>, now: number): SkippedOffer[] {
   const at = new Date(now).toISOString();
-  const byKey = new Map(old.filter((s) => now - Date.parse(s.at) < SKIPPED_DAYS * DAY).map((s) => [s.key, s]));
+  const byKey = new Map(old.filter((s) => now - Date.parse(s.at) < SKIPPED_DAYS * DAY).map((s) => {
+    const key = jobKey(s.offer.title, s.offer.company);
+    return [key, { ...s, key }];
+  }));
   for (const s of fresh) {
     const key = jobKey(s.title, s.company);
     const { description: _long, ...offer } = s.offer;
@@ -287,7 +305,7 @@ export async function scan(opts: ScanOptions = {}): Promise<ScanResult> {
     const old = readSkipped();
     const again = ingest(db, old.filter((o) => sources.includes(o.offer.source)).map((o) => o.offer), profile, rates, { keywords: profile.keywords });
     newJobs.push(...again.added);
-    writeSkipped(mergeSkipped(old, skipped, new Set(Object.values(db.jobs).map((j) => j.key)), started));
+    writeSkipped(mergeSkipped(old, skipped, new Set(Object.values(db.jobs).map(keyOf)), started));
     const since = new Date(Math.min(started, ...perSource.flatMap((s) => s.done.map((d) => d.since.getTime()))));
     const reasons = countReasons(skipped);
     const nearby = reasons.find((r) => r.reason === NEARBY)?.count;

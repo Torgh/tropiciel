@@ -22,8 +22,54 @@ export function companyKey(company: string): string {
 
 /** The same role at the same company is one card, whichever portal it came from. */
 export function jobKey(title: string, company: string): string {
-  const t = fold(title).replace(TITLE_NOISE, " ").replace(/\s+/g, " ").trim();
-  return `${companyKey(company)}|${t}`;
+  const words = fold(title).replace(TITLE_NOISE, " ").split(" ").filter(Boolean).map((w) => LEVEL_WORD[w] ?? w);
+  // "Java Developer (Senior)" and "Sr. Java Developer" are one title: the level goes first.
+  const level = [...new Set(words.filter((w) => LEVELS.has(w)))].sort();
+  return `${companyKey(company)}|${[...level, ...words.filter((w) => !LEVELS.has(w))].join(" ")}`;
+}
+
+const LEVEL_WORD: Record<string, string> = { sr: "senior", starszy: "senior", jr: "junior", mlodszy: "junior", regular: "mid" };
+const LEVELS = new Set(["senior", "junior", "mid"]);
+
+/** Names the same city goes by in offers, folded. */
+const CITY_NAMES: Record<string, string[]> = {
+  warszawa: ["warsaw"],
+  krakow: ["cracow"],
+  wroclaw: ["breslau"],
+  poznan: ["posen"],
+  gdansk: ["danzig", "trojmiasto", "tricity", "tri city"],
+  gdynia: ["trojmiasto", "tricity", "tri city"],
+  sopot: ["trojmiasto", "tricity", "tri city"],
+  trojmiasto: ["gdansk", "gdynia", "sopot", "tricity", "tri city"],
+};
+
+/** Whether an offer's location names the user's city, in Polish or English. */
+export function inCity(location: string, city: string): boolean {
+  const loc = ` ${fold(location)} `;
+  const own = fold(city);
+  if (!own) return false;
+  const base = CITY_NAMES[own] ? own : (Object.keys(CITY_NAMES).find((k) => k !== "trojmiasto" && CITY_NAMES[k][0] === own) ?? own);
+  return [own, base, ...(CITY_NAMES[base] ?? [])].some((n) => loc.includes(n));
+}
+
+const bigWords = (s: string) => new Set(fold(s).split(" ").filter((w) => w.length >= 4));
+
+/**
+ * Whether two offers with the same title and company are different jobs after all (an agency hiring for two clients):
+ * clearly different descriptions, or pay for the same contract that does not overlap. Unsure means the same job.
+ */
+export function differentOffer(a: Pick<Job, "description" | "salaries">, b: Pick<Job, "description" | "salaries">): boolean {
+  if (a.description && b.description) {
+    const [x, y] = [bigWords(a.description), bigWords(b.description)];
+    const smaller = Math.min(x.size, y.size);
+    if (smaller >= 15) return [...x].filter((w) => y.has(w)).length / smaller < 0.7;
+  }
+  return a.salaries.some((s) =>
+    b.salaries.some((t) => {
+      const [m, n] = [s.monthlyPln, t.monthlyPln];
+      return s.contract === t.contract && !!m?.min && !!m.max && !!n?.min && !!n.max && (m.max < n.min || n.max < m.min);
+    }),
+  );
 }
 
 export function seniorityFrom(text: string | undefined): Seniority | undefined {
@@ -164,8 +210,7 @@ export function filterReason(input: JobInput, profile: Profile, opts: { keywords
   if (seniority && profile.seniority.length && !profile.seniority.includes(seniority)) return `poziom ${seniority}`;
   if (input.workMode && profile.workModes.length && !profile.workModes.includes(input.workMode)) {
     // In the user's own city the mode is worth a second look, unless something else is wrong with the offer too.
-    const loc = fold(input.location ?? "");
-    const own = [...profile.locations, ...Object.values(profile.modeLocations ?? {}).flat()].find((c) => fold(c) && loc.includes(fold(c)));
+    const own = [...profile.locations, ...Object.values(profile.modeLocations ?? {}).flat()].find((c) => inCity(input.location ?? "", c));
     if (own) return filterReason({ ...input, workMode: "remote" }, { ...profile, workModes: [] }, opts) ?? `${NEARBY} (${input.workMode})`;
     return `tryb ${input.workMode}`;
   }
@@ -175,7 +220,7 @@ export function filterReason(input: JobInput, profile: Profile, opts: { keywords
     const lists = modes.map((m) => citiesFor(profile, m));
     const loc = fold(input.location);
     const anywhere = /cala polska|whole poland|poland$|polska$/.test(loc);
-    if (lists.length && !lists.some((l) => !l.length) && !anywhere && !lists.flat().some((c) => loc.includes(fold(c)))) {
+    if (lists.length && !lists.some((l) => !l.length) && !anywhere && !lists.flat().some((c) => inCity(input.location!, c))) {
       return `lokalizacja ${input.location}${input.workMode ? ` (${input.workMode})` : ""}`;
     }
   }
