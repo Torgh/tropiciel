@@ -47,7 +47,7 @@ export function workModeFrom(text: string | undefined): WorkMode | undefined {
 }
 
 /** Where the user's skills come from: the CV text and the profile's skill list. */
-export type SkillSource = { skills: string[]; cv?: { text: string } };
+export type SkillSource = { skills: string[]; cv?: { text: string; hash?: string } };
 
 /** Share of the offer's listed skills that the user has (CV text + profile skills). */
 export function stackMatch(skills: string[], profile: SkillSource): number | undefined {
@@ -199,7 +199,7 @@ export function isStale(job: Job, days: number, now = Date.now()): boolean {
 
 export interface Todo {
   jobId: string;
-  kind: "follow_up" | "next_step" | "expiring" | "stuck" | "debrief" | "outdated_fit" | "research" | "interview_prep";
+  kind: "follow_up" | "next_step" | "expiring" | "stuck" | "debrief" | "outdated_fit" | "outdated_cv" | "research" | "interview_prep";
   text: string;
   /** The same without the offer's name, for lists that show the offer beside it. */
   short: string;
@@ -270,6 +270,11 @@ export function todos(jobs: Job[], cvHash: string | undefined, now = Date.now(),
         researchAsked.add(ck);
         out.push({ jobId: j.id, kind: "research", text: `Sprawdź firmę ${j.company} (opinie, czym się zajmuje)`, short: `Sprawdź firmę ${j.company}` });
       }
+    }
+    const madeFrom = j.documents?.cv?.cvHash;
+    if ((j.status === "interesting" || j.status === "applying") && cvHash && madeFrom && madeFrom !== cvHash) {
+      const short = "Dopasowane CV powstało z Twojej starej wersji: odśwież je przed wysłaniem";
+      out.push({ jobId: j.id, kind: "outdated_cv", text: `${short} (${who})`, short });
     }
     if (j.fit && cvHash && j.fit.cvHash && j.fit.cvHash !== cvHash && ACTIVE.includes(j.status)) {
       out.push({ jobId: j.id, kind: "outdated_fit", text: `Ocena sprzed zmiany CV: ${who}`, short: "Ocena sprzed zmiany CV" });

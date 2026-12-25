@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { checkCv, cvProblems, estimatePages, figuresOf, hasTerm, isCompact, newWording } from "./cvCheck";
+import { changedLines, checkCv, cvProblems, estimatePages, figuresOf, hasTerm, isCompact, newWording } from "./cvCheck";
 import { fold } from "./jobs";
 
 const long = fs.readFileSync(path.join(__dirname, "../test/fixtures/cv-pl.md"), "utf8");
@@ -53,6 +53,10 @@ describe("CV check", () => {
   it("sorts the offer's keywords into present, addable and missing", () => {
     const c = check(`${HEAD}- Prowadzę mentoring, Java`, { skills: ["Java", "Kafka"], keywords: ["mentoringu", "kafka", "DORA metrics"] });
     expect(c.keywords).toEqual({ present: ["mentoringu", "Java"], addable: ["Kafka"], missing: ["DORA metrics"] });
+  });
+
+  it("lists the lines two versions do not share", () => {
+    expect(changedLines("# Jan\n\n- a\n- **b**", "# Jan\n\n- b\n- c")).toEqual({ added: ["c"], removed: ["a"] });
   });
 
   it("matches whole terms in their Polish endings", () => {

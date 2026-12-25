@@ -184,6 +184,8 @@ export interface AppDoc {
   language?: "pl" | "en";
   /** What this CV puts first ("nacisk na ludzi"): the market page compares the answers per version. */
   variant?: string;
+  /** The user's CV this one was made from (hash of its text), to notice when that has changed. */
+  cvHash?: string;
 }
 
 export const DOC_KINDS = ["cv", "letter", "answers", "message", "prep"] as const;
@@ -256,6 +258,8 @@ export interface Job {
   events?: JobEvent[];
   /** CV, cover letter and interview preparation tailored for this offer. */
   documents?: Partial<Record<DocKind, AppDoc>>;
+  /** The tailored CV before the last "Popraw CV", to compare with or bring back. */
+  previousCv?: AppDoc;
   /** What the offer asks for, in its own words, picked by Claude: the CV check looks for them in the tailored CV. */
   keywords?: string[];
   /** The documents as they were when the application went out: later edits do not change them. */

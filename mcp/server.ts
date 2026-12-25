@@ -916,7 +916,7 @@ server.registerTool(
     },
   },
   tool(async ({ job_id, kind, markdown, language }: { job_id: string; kind: (typeof DOC_KINDS)[number]; markdown: string; language?: "pl" | "en" }) => {
-    const job = await saveDocument(job_id, kind, markdown, language);
+    const job = await saveDocument(job_id, kind, markdown, language, true);
     return [`Zapisano ${DOC_LABEL[kind]} dla „${job.title} @ ${job.company}”. Podgląd i pobieranie: http://127.0.0.1:3100/?job=${job.id}`, kind === "cv" ? checkText(job) : ""].filter(Boolean).join("\n");
   }),
 );

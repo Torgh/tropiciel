@@ -6,6 +6,7 @@ import { markdownToDocx } from "@/lib/server/docx";
 import { NotFound, saveDocument } from "@/lib/server/jobOps";
 import { handle } from "@/lib/server/route";
 import { readDb } from "@/lib/server/store";
+import { isTailoring } from "@/lib/server/tailor";
 import { DOC_KINDS, type DocKind } from "@/lib/types";
 
 function kindOf(v: unknown): DocKind {
@@ -48,6 +49,7 @@ export async function GET(req: NextRequest) {
 export async function PUT(req: Request) {
   return handle(async () => {
     const { id, doc, markdown } = (await req.json()) as { id: string; doc: string; markdown: string };
+    if (doc === "cv" && isTailoring(id)) throw new Error("Claude właśnie pracuje nad tym CV. Poczekaj, aż skończy.");
     return { job: await saveDocument(id, kindOf(doc), markdown ?? "") };
   });
 }

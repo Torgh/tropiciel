@@ -24,6 +24,7 @@ const TODO_LOOK: Record<Todo["kind"], { icon: IconName; tone: string; action: st
   stuck: { icon: "clock", tone: "warn", action: "Otwórz" },
   debrief: { icon: "calendar", tone: "warn", action: "Zapisz wynik" },
   research: { icon: "building", tone: "calm", action: "Otwórz" },
+  outdated_cv: { icon: "refresh", tone: "warn", action: "Otwórz" },
   outdated_fit: { icon: "refresh", tone: "calm", action: "Zobacz" },
 };
 
