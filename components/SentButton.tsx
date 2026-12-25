@@ -4,14 +4,14 @@ import { useState } from "react";
 import { blanksIn } from "@/lib/cvCheck";
 import type { Job } from "@/lib/types";
 
-/** "Wysłane", which asks once more when the documents still have a "[do uzupełnienia]". */
-export function SentButton({ job, onSent }: { job: Pick<Job, "documents">; onSent: () => void }) {
+/** "Wysłane" (`quiet`: a link beside "Wyślij", so that the two are not mixed up), which asks once more when the documents still have a "[do uzupełnienia]". */
+export function SentButton({ job, onSent, quiet }: { job: Pick<Job, "documents">; onSent: () => void; quiet?: boolean }) {
   const [asked, setAsked] = useState(false);
   const blanks = blanksIn(job);
   if (!blanks || !asked) {
     return (
-      <button className="btn yes" onClick={() => (blanks ? setAsked(true) : onSent())}>
-        Wysłane
+      <button className={quiet ? "link" : "btn yes"} onClick={() => (blanks ? setAsked(true) : onSent())}>
+        {quiet ? "Oznacz jako wysłane" : "Wysłane"}
       </button>
     );
   }

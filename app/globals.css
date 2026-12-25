@@ -2708,3 +2708,92 @@ a.rating:hover {
 .docs-head .seg button {
   white-space: nowrap;
 }
+
+/* ───────── first step of the day ───────── */
+.panel.first-task {
+  border-color: var(--accent);
+  padding: 6px 0;
+}
+.first-task .task-title {
+  font-size: 19px;
+  letter-spacing: -0.01em;
+}
+.task-more {
+  display: block;
+  width: 100%;
+  padding: 12px 20px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+  text-align: left;
+}
+.task-more:hover {
+  background: var(--hover);
+}
+.onboarding.later {
+  padding: 12px 18px;
+}
+.onboarding.later summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.onboarding.later[open] summary {
+  margin-bottom: 14px;
+}
+
+/* ───────── sending step by step ───────── */
+.send-step h2 {
+  margin: 0;
+}
+.send-step.open h2 {
+  margin-bottom: 12px;
+}
+.send-step h2 button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: inherit;
+  text-align: left;
+}
+.step-dot {
+  display: grid;
+  place-items: center;
+  flex: 0 0 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 13px;
+}
+.step-dot.done {
+  background: var(--strong-soft);
+  color: var(--strong);
+}
+.step-next {
+  margin-top: 16px;
+}
+.send-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  margin-top: 14px;
+  padding: 12px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.send-progress {
+  flex: 1 1 180px;
+}

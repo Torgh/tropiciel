@@ -10,10 +10,11 @@ import type { BoardData } from "@/lib/view";
 import { api, saveOnboarding, useBoard } from "./api";
 import { AddOffer } from "./AddOffer";
 import { Inbox } from "./Inbox";
+import { todayCount } from "@/lib/plan";
 import { TopNav, type AppTab } from "./Nav";
 import { Pipeline } from "./Pipeline";
 import { TailorProvider } from "./Tailor";
-import { Today, todayCount } from "./Today";
+import { Today } from "./Today";
 import { useBoardNav } from "./useBoardNav";
 import { Icon } from "./ui";
 
@@ -229,9 +230,10 @@ function Onboarding({ data, onScan, scanning, onSaved }: { data: BoardData; onSc
   ];
   const done = steps.filter((s) => s.done).length;
   if (done === steps.length || ob.hidden) return null;
-  return (
-    <div className="onboarding">
-      <h3>Zacznij tutaj</h3>
+  // With the basics in place the day's work goes first and the leftovers take one line.
+  const basics = steps.slice(0, 3).every((s) => s.done);
+  const body = (
+    <>
       <div className="progress">
         <span style={{ width: `${(done / steps.length) * 100}%` }} />
       </div>
@@ -253,6 +255,22 @@ function Onboarding({ data, onScan, scanning, onSaved }: { data: BoardData; onSc
           </li>
         ))}
       </ol>
+    </>
+  );
+  if (basics) {
+    return (
+      <details className="onboarding later">
+        <summary>
+          Do ustawienia: {steps.filter((s) => !s.done).map((s) => s.title).join(", ")}
+        </summary>
+        {body}
+      </details>
+    );
+  }
+  return (
+    <div className="onboarding">
+      <h3>Zacznij tutaj</h3>
+      {body}
     </div>
   );
 }
