@@ -82,6 +82,9 @@ export function Kbd({ children }: { children: React.ReactNode }) {
 }
 
 const ICONS = {
+  plus: <path d="M12 5v14M5 12h14" />,
+  chart: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
+  calculator: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M8 7h8M8 12h2M14 12h2M8 16h2M14 16h2" /></>,
   check: <path d="m5 12 5 5 9-10" />,
   send: <><path d="M22 2 11 13" /><path d="m22 2-7 20-4-9-9-4z" /></>,
   calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></>,

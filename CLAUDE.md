@@ -31,6 +31,7 @@ Formerly JobDeck: `JOBDECK_HOME`, `~/.jobdeck` and the old localStorage keys are
   about `hotOffers()` (new, published within 2 days, rated 75+).
 - The view and the open offer live in the address (`components/useBoardNav.ts`); `Inbox` and `Pipeline` are controlled by it.
 - `dayPlan()` in `lib/plan.ts` is the one order of the day: the start screen shows its first entry, the next three and the rest behind a button.
+- `stageLead()` in `lib/stage.ts` decides the one main action on an offer's card at each stage.
 - `sendQueue()` in `lib/jobs.ts` = "Wyślij dziś". Moving a card to applied freezes its documents in `job.sent`.
   Fields the user edits in place (`NextStep`, `Notes`, `ContactBox`) keep only a draft while typing: Claude may change the
   card meanwhile, and a stale copy must not overwrite it.

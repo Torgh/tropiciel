@@ -1,5 +1,5 @@
 import { fold, matchedSkills, type SkillSource } from "./jobs";
-import { CHANNELS, DISMISS_REASONS, REJECT_REASONS, SENIORITIES, SOURCES, type Channel, type Contract, type DismissReason, type Job, type RejectReason, type Seniority, type SourceId } from "./types";
+import { CHANNEL_LABEL, CHANNELS, DISMISS_REASONS, REJECT_REASONS, SENIORITIES, SOURCES, type Channel, type Contract, type DismissReason, type Job, type RejectReason, type Seniority, type SourceId } from "./types";
 
 /** What the collected offers say about the market for the user, over a time window. */
 export interface Insights {
@@ -223,6 +223,46 @@ export function computeEffectiveness(jobs: Job[]): Effectiveness {
       .filter((r) => r.count)
       .sort((a, b) => b.count - a.count),
   };
+}
+
+/** What the results say to do next. */
+export interface Advice {
+  title: string;
+  text: string;
+}
+
+/** One-sided 95%: below it the difference between two groups may be chance. */
+const SURE = 1.64;
+
+/** The clearest difference between groups of applications, or what is missing to see one. */
+export function adviceFrom(effect: Pick<Effectiveness, "scores" | "ages">, channels: Funnel["channels"]): Advice {
+  const skip = ["Bez oceny", "Nie wiadomo", "unknown"];
+  const share = (r: { applied: number; interviews: number }) => r.interviews / r.applied;
+  const pct = (v: number) => `${Math.round(v * 100)}%`;
+  const groups = [
+    { rows: channels.map((c) => ({ label: c.channel as string, name: c.channel === "unknown" ? "" : CHANNEL_LABEL[c.channel], ...c })), title: (n: string) => `Najwięcej rozmów daje: ${n}`, next: "Kolejne aplikacje wysyłaj tą drogą, gdy się da." },
+    { rows: effect.scores.map((r) => ({ name: r.label, ...r })), title: (n: string) => `Najwięcej rozmów dają oferty z oceną: ${n}`, next: "Od takich ofert zaczynaj dzień." },
+    { rows: effect.ages.map((r) => ({ name: r.label, ...r })), title: (n: string) => `Najwięcej rozmów dają aplikacje wysłane, gdy oferta miała: ${n}`, next: "Trzymaj się tego czasu." },
+  ];
+  let best: (Advice & { z: number }) | undefined;
+  for (const g of groups) {
+    for (const r of g.rows.filter((x) => !skip.includes(x.label) && x.applied >= MIN_SAMPLE)) {
+      const others = g.rows.filter((x) => x !== r && !skip.includes(x.label));
+      const rest = { applied: others.reduce((n, x) => n + x.applied, 0), interviews: others.reduce((n, x) => n + x.interviews, 0) };
+      if (rest.applied < MIN_SAMPLE) continue;
+      const all = (r.interviews + rest.interviews) / (r.applied + rest.applied);
+      const spread = Math.sqrt(all * (1 - all) * (1 / r.applied + 1 / rest.applied));
+      const z = spread ? (share(r) - share(rest)) / spread : 0;
+      if (z >= SURE && z > (best?.z ?? 0)) best = { z, title: g.title(r.name), text: `Rozmowa po ${pct(share(r))} z ${r.applied} aplikacji, w pozostałych po ${pct(share(rest))} z ${rest.applied}. ${g.next}` };
+    }
+  }
+  if (best) return { title: best.title, text: best.text };
+  const applied = effect.scores.reduce((n, r) => n + r.applied, 0);
+  const interviews = effect.scores.reduce((n, r) => n + r.interviews, 0);
+  const need = 2 * MIN_SAMPLE;
+  if (applied < need) return { title: "Za mało danych na wniosek", text: `Masz ${applied} z ${need} wysłanych aplikacji, od których porównanie zaczyna coś znaczyć. Zapisuj, jak wysyłasz każdą z nich.` };
+  if (interviews / applied < 0.1) return { title: "Mało aplikacji kończy się rozmową", text: `Rozmowa po ${pct(interviews / applied)} z ${applied} aplikacji. Zanim wyślesz kolejne, popraw dopasowanie CV i szukaj poleceń.` };
+  return { title: "Nic się jeszcze nie wyróżnia", text: `Rozmowa po ${pct(interviews / applied)} z ${applied} aplikacji. Różnice między drogami, ocenami i wiekiem ofert mogą być przypadkiem.` };
 }
 
 /** The user's application funnel, over everything on the board. */

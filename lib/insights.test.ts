@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { computeEffectiveness, computeFunnel, computeInsights, gapKey, negotiation, quantile, type SalaryBand } from "./insights";
-import type { Job } from "./types";
+import { adviceFrom, computeEffectiveness, computeFunnel, computeInsights, gapKey, negotiation, quantile, type SalaryBand } from "./insights";
+import { CHANNEL_LABEL, type Job } from "./types";
 
 const NOW = Date.parse("2026-11-10T12:00:00Z");
 let n = 0;
@@ -160,5 +160,23 @@ describe("negotiation", () => {
     expect(negotiation({ seniority: "senior", salaries: [b2b(25000, 30000)], offered: { monthly: 30000, contract: "b2b" } }, bands)[0].ask).toBe(32500);
     expect(negotiation({ seniority: "junior", salaries: [] , offered: { monthly: 15000, contract: "b2b" } }, bands)[0]).toMatchObject({ ask: 22000 });
     expect(negotiation({ salaries: [] }, bands)).toEqual([]);
+  });
+});
+
+describe("adviceFrom", () => {
+  const row = (label: string, applied: number, interviews: number) => ({ label, applied, answered: interviews, interviews });
+  const channel = (c: "referral" | "portal" | "unknown", applied: number, interviews: number) => ({ channel: c, applied, answered: interviews, interviews });
+
+  it("names a group only when the difference is not chance", () => {
+    const sure = adviceFrom({ scores: [row("Bez oceny", 42, 8)], ages: [] }, [channel("referral", 12, 6), channel("portal", 30, 2)]);
+    expect(sure.title).toContain(CHANNEL_LABEL.referral);
+    expect(sure.text).toContain("50% z 12");
+    const chance = adviceFrom({ scores: [row("75 i więcej", 12, 3), row("60-74", 12, 2)], ages: [] }, []);
+    expect(chance.title).toBe("Nic się jeszcze nie wyróżnia");
+  });
+
+  it("does not conclude from a few applications or from an unknown channel", () => {
+    expect(adviceFrom({ scores: [row("75 i więcej", 4, 4), row("60-74", 9, 0)], ages: [] }, []).text).toContain("13 z 20");
+    expect(adviceFrom({ scores: [row("Bez oceny", 40, 12)], ages: [] }, [channel("unknown", 20, 12), channel("portal", 20, 0)]).title).toBe("Nic się jeszcze nie wyróżnia");
   });
 });

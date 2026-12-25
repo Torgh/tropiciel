@@ -223,7 +223,7 @@ function rowStep(job: Job, now: number): { text: string; tone: "info" | "warn" |
   }
   if (job.nextStep) {
     const d = job.nextStep.date;
-    return { text: `${job.nextStep.text}${d ? ` · ${d.slice(8, 10)}.${d.slice(5, 7)}${job.nextStep.time ? ` ${job.nextStep.time}` : ""}` : ""}`, tone: d && d <= today ? "warn" : "info" };
+    return { text: `${job.nextStep.text}${d ? ` · ${d.slice(8, 10)}.${d.slice(5, 7)}${job.nextStep.time ? ` ${job.nextStep.time}` : ""}` : ""}${d && d < today ? " · po terminie" : ""}`, tone: d && d <= today ? "warn" : "info" };
   }
   const fu = followUpState(job, now);
   if (fu?.due) return { text: `Brak odpowiedzi ${fu.quietDays} dni · wyślij follow-up`, tone: "warn" };

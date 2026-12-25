@@ -165,6 +165,7 @@ export function Inbox({ jobs, skills, cvHash, companies, pay, onUpdate, onReload
                   <span>{j.company}</span>
                   {(j.workMode || j.location) && <span className="muted">· {j.workMode === "remote" ? WORK_MODE_LABEL.remote : (j.location ?? WORK_MODE_LABEL[j.workMode!])}</span>}
                 </div>
+                <Reason job={j} match={techMatch(j)} />
                 {j.documents?.cv && <span className="ready-tag">CV gotowe</span>}
                 <div className="row-meta">
                   <span className="row-salary">
@@ -203,6 +204,17 @@ export function Inbox({ jobs, skills, cvHash, companies, pay, onUpdate, onReload
         )}
       </div>
     </div>
+  );
+}
+
+/** Why the offer fits and its biggest gap, to decide without opening the card. */
+function Reason({ job, match }: { job: Job; match?: number }) {
+  if (!job.fit) return <div className="row-why muted">{match != null ? `Bez oceny, ${match}% technologii z Twojego CV` : "Bez oceny"}</div>;
+  return (
+    <>
+      <div className="row-why">{job.fit.summary}</div>
+      {job.fit.gaps[0] && <div className="row-why gap">Brak: {job.fit.gaps[0]}</div>}
+    </>
   );
 }
 
