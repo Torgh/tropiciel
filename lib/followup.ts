@@ -107,7 +107,7 @@ export function followUpDraft(
       ? [
           "Hello,",
           "",
-          `I am following up once more on my application for the ${job.title} position (sent on ${sentOn}). The role is still of great interest to me – could you let me know whether the recruitment is still open and what the next steps are?`,
+          `I am following up once more on my application for the ${job.title} position (sent on ${sentOn}). The role is still of great interest to me. Could you let me know whether the recruitment is still open and what the next steps are?`,
           "",
           "Thank you for your time.",
         ]
@@ -120,16 +120,16 @@ export function followUpDraft(
         ];
     return {
       language,
-      subject: `${second ? "Follow-up: " : ""}Application for ${job.title} – status`,
+      subject: `${second ? "Follow-up: " : ""}Application for ${job.title}: status`,
       body: [...lines, "", "Best regards,", opts.name ?? "[Your name]"].join("\n"),
     };
   }
-  const fit = skills.length ? ` Moje doświadczenie z ${skills.join(" i ")} dobrze odpowiada Państwa wymaganiom – chętnie opowiem o nim więcej.` : "";
+  const fit = skills.length ? ` Moje doświadczenie z ${skills.join(" i ")} dobrze odpowiada Państwa wymaganiom, chętnie opowiem o nim więcej.` : "";
   const lines = second
     ? [
         "Dzień dobry,",
         "",
-        `uprzejmie przypominam się w sprawie aplikacji na stanowisko ${job.title} (wysłanej ${plDate(sentOn)}). To stanowisko nadal bardzo mnie interesuje – czy mogę prosić o informację, czy rekrutacja jest wciąż otwarta i jakie są kolejne kroki?`,
+        `uprzejmie przypominam się w sprawie aplikacji na stanowisko ${job.title} (wysłanej ${plDate(sentOn)}). To stanowisko nadal bardzo mnie interesuje. Czy mogę prosić o informację, czy rekrutacja jest wciąż otwarta i jakie są kolejne kroki?`,
         "",
         "Dziękuję za poświęcony czas.",
       ]
@@ -142,7 +142,7 @@ export function followUpDraft(
       ];
   return {
     language,
-    subject: `${second ? "Ponownie: " : ""}Aplikacja na stanowisko ${job.title} – pytanie o status`,
+    subject: `${second ? "Ponownie: " : ""}Aplikacja na stanowisko ${job.title}: pytanie o status`,
     body: [...lines, "", "Pozdrawiam serdecznie,", opts.name ?? "[Imię i nazwisko]"].join("\n"),
   };
 }

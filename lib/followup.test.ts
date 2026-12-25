@@ -51,7 +51,7 @@ describe("followUpDraft", () => {
   it("writes a Polish reminder with the date, the role and the matching skills", () => {
     const d = followUpDraft(job, { name: "Jan Kowalski", matched: ["Java", "Spring", "SQL"] });
     expect(d.language).toBe("pl");
-    expect(d.subject).toBe("Aplikacja na stanowisko Java Developer – pytanie o status");
+    expect(d.subject).toBe("Aplikacja na stanowisko Java Developer: pytanie o status");
     expect(d.body).toContain("przesłanej 01.11.2026");
     expect(d.body).toContain("z Java i Spring");
     expect(d.body.endsWith("Jan Kowalski")).toBe(true);
@@ -69,6 +69,17 @@ describe("followUpDraft", () => {
     expect(d.language).toBe("en");
     expect(d.subject.startsWith("Follow-up:")).toBe(true);
     expect(d.body).toContain("[Your name]");
+  });
+});
+
+describe("reminders", () => {
+  it("have no dashes that give away a generated text", () => {
+    for (const description of ["We are looking for you and the team", "Szukamy osoby do zespołu, będziesz tworzyć"])
+      for (const events of [[], [{ at: "2026-11-08T10:00:00Z", kind: "follow_up" as const, text: "" }]])
+        for (const status of ["applied", "interview"] as const) {
+          const d = followUpDraft({ ...base, title: "Dev", company: "Acme", description, events, status }, { matched: ["Java", "SQL"] });
+          expect(d.subject + d.body).not.toMatch(/[–—]/);
+        }
   });
 });
 

@@ -8,7 +8,8 @@ import { sendQueue } from "@/lib/jobs";
 import { markdownToText } from "@/lib/markdown";
 import { answersOf, isReferralStep, peopleSearch, REFERRAL_DAYS, referralDraft, referralStep } from "@/lib/send";
 import { CHANNEL_LABEL, CHANNELS, type Channel, type Job } from "@/lib/types";
-import { useBoard } from "./api";
+import { useBoard, type JobUpdate } from "./api";
+import { ContactBox } from "./ContactBox";
 import { CvCheckBox } from "./CvCheckBox";
 import { TopNav } from "./Nav";
 import { TailorButton, TailorProvider } from "./Tailor";
@@ -87,7 +88,7 @@ export function SendPage({ id }: { id?: string }) {
   );
 }
 
-function Steps({ job, cvText, skills, onUpdate, onSent }: { job: Job; cvText?: string; skills: string[]; onUpdate: (patch: Pick<Job, "nextStep">) => void; onSent: (channel: Channel) => void }) {
+function Steps({ job, cvText, skills, onUpdate, onSent }: { job: Job; cvText?: string; skills: string[]; onUpdate: (patch: JobUpdate) => void; onSent: (channel: Channel) => void }) {
   const [channel, setChannel] = useState<Channel>(job.channel ?? "portal");
   const docs = job.documents ?? {};
   const answers = docs.answers ? answersOf(docs.answers.markdown) : [];
@@ -117,6 +118,8 @@ function Steps({ job, cvText, skills, onUpdate, onSent }: { job: Job; cvText?: s
             </button>
           )}
         </div>
+        <ContactBox job={job} onUpdate={onUpdate} title="Osoba do kontaktu" />
+        <p className="muted small">Wystarczy e-mail albo profil LinkedIn: tam trafi przypomnienie, jeśli firma będzie milczeć.</p>
         {job.nextStep && <p className="muted small">Zaplanowane: {job.nextStep.text}{job.nextStep.date && `, ${job.nextStep.date}`}</p>}
       </section>
 
