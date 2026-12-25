@@ -9,7 +9,8 @@ import { checkOffers } from "./alive";
 import { scan } from "./ingest";
 import { dataDir, readDb, readProfile, updateDb } from "./store";
 
-const MAX_RATINGS = 20;
+/** A first scan can bring over 20 offers; Claude rates about 7 a minute, so this fits well within CLAUDE_MS. */
+const MAX_RATINGS = 40;
 const CLAUDE_MS = 25 * 60_000;
 
 /** The tools of the unattended run. Offers are other people's text, so nothing here can send, fetch or delete. */

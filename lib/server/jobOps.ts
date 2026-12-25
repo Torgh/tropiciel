@@ -19,6 +19,7 @@ import {
   type Status,
   type Verdict,
 } from "../types";
+import { completeFromText } from "../salary";
 import { jobDescription } from "./sources";
 import { readDb, readProfile, updateDb } from "./store";
 
@@ -139,6 +140,7 @@ export async function jobWithDescription(id: string): Promise<Job> {
     const j = db.jobs[id];
     if (!j) throw new NotFound(`Nie ma oferty o id "${id}".`);
     j.description = description;
+    j.salaries = completeFromText(j.salaries, description);
     j.descriptionFetchedAt = new Date().toISOString();
     return j;
   });

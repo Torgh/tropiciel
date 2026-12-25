@@ -91,11 +91,12 @@ export function matchesKeywords(input: Pick<JobInput, "title" | "skills" | "nice
 }
 
 const ENG = "(?:engineering|development|r d|research and development)";
-const ENG_MOD = "(?:(?:software|platform|technology|tech|it) )*";
+const ENG_MOD = "(?:(?:software|platform|cloud|technology|tech|it) )*";
 const TEAM_MANAGER = new RegExp(
   [
-    `\\b${ENG} (?:team )?manager\\b`,
-    `\\b${ENG} team (?:leader|lead)\\b`,
+    `\\b${ENG} (?:teams? )?manager\\b`,
+    `\\b${ENG} teams? (?:leader|lead)\\b`,
+    "\\b(?:software |web |mobile )?developers? teams? (?:leader|lead|manager)\\b",
     `\\bmanager (?:of )?${ENG_MOD}${ENG}\\b`,
     "\\bmanager (?:of )?product engineering\\b",
     "\\b(?:kierownik|menedzer) (?:zespolu |dzialu )?(?:programistow|rozwoju oprogramowania|inzynierii|r d)\\b",
@@ -111,7 +112,8 @@ const HEAD_OF = new RegExp(
 
 /** Whether a phrase or a title names a manager of engineers, or the head of engineering. */
 function leadershipLevel(text: string): "manager" | "head" | undefined {
-  const t = fold(text);
+  // "Menager" is a common misspelling in Polish titles.
+  const t = fold(text).replace(/\bmenager\b/g, "manager");
   // "Business Development" and "Product Development" are other trades.
   if (/\b(business|product|corporate|sales|talent) development\b/.test(t)) return undefined;
   if (HEAD_OF.test(t)) return "head";
