@@ -31,6 +31,8 @@ Formerly JobDeck: `JOBDECK_HOME`, `~/.jobdeck` and the old localStorage keys are
 - Windows autostart and the daily run: `scripts/windows/install.ps1` → `skan.cmd` → `scripts/morning.ts` →
   `lib/server/morning.ts`. Its Claude run is opt-in and reads strangers' text unattended: `MORNING_TOOLS` must never include
   a tool that sends, fetches an address from an offer, or deletes.
+- "Dopasuj CV" on the board: `lib/server/tailor.ts` (in-memory queue, one at a time) → `runClaude` in `lib/server/claude.ts`, shared with the
+  morning run. The same rule holds for `TAILOR_TOOLS`. Its route takes only requests from the board (`fromBoard`).
 - `lib/server/alive.ts` asks portals whether offers are still up; "gone" needs a clear answer (status, 404, redirect to the
   list), never a refusal or an unknown page.
 - Pay ("na rękę"): `lib/pay.ts` – yearly rules in `PL_2026` (update every January, with sources), user's B2B

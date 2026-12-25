@@ -2163,6 +2163,16 @@ a.rating:hover {
   font-size: 13.5px;
   line-height: 1.5;
 }
+.tailor {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tailor-busy {
+  font-size: 13px;
+  color: var(--accent);
+}
 .ready-tag {
   display: inline-flex;
   width: fit-content;

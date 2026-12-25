@@ -173,6 +173,8 @@ jako nieaktualne.
   newsy (zwolnienia, finansowanie) i opinie pracowników (GoWork.pl, Glassdoor, Reddit, 4programmers). Wynik –
   oceny z linkami, plusy, minusy i rzeczy do dopytania – jest w zakładce **Firma** każdej oferty tej firmy.
   Research starszy niż 60 dni jest proponowany ponownie.
+- **Dopasuj CV** – przycisk przy ofercie i nad kolejką „Wyślij dziś”. Claude Code przygotowuje pakiet w tle (zużywa limit Twojego Claude Code,
+  niczego nie wysyła), a tablica pokazuje, kiedy jest gotowy. Zmiany w gotowym CV robisz sam albo w rozmowie z Claude.
 - **Pakiet aplikacyjny** – „przygotuj pakiet do oferty <id>” (albo do kilku naraz): CV, list, odpowiedzi do
   formularza i krótka wiadomość do rekrutera w jednym kroku, z listą braków i pól do uzupełnienia. Aplikację wysyłasz
   sam(a). Po oznaczeniu **Wysłane** Tropiciel zachowuje wersję, która poszła do firmy, nawet gdy później zmienisz

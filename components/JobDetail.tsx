@@ -31,6 +31,7 @@ import { api, type JobUpdate } from "./api";
 import { Documents, Timeline } from "./Application";
 import { FollowUp } from "./FollowUp";
 import { NegotiationBox } from "./Negotiation";
+import { TailorButton } from "./Tailor";
 import { Icon, Kbd, Logo, ScoreRing } from "./ui";
 
 type DetailTab = "fit" | "offer" | "company" | "app";
@@ -159,6 +160,7 @@ export function JobDetail({ job, mode, skills, cvHash, companies, pay, onUpdate,
         <button className={`btn${job.starred ? " starred" : ""}`} onClick={() => onUpdate({ starred: !job.starred })} title="Wyróżnij">
           {job.starred ? "★" : "☆"}
         </button>
+        {(job.status === "new" || job.status === "interesting" || job.status === "applying") && <TailorButton jobs={[job]} />}
         <span className="spacer" />
         {job.links.filter((l, i, all) => all.findIndex((x) => x.source === l.source) === i).map((l, i) => (
           <a key={l.url} className="btn" href={l.url} target="_blank" rel="noreferrer">
@@ -282,7 +284,7 @@ export function JobDetail({ job, mode, skills, cvHash, companies, pay, onUpdate,
             <FollowUp key={`${job.id}-fu`} job={job} cvText={skills?.cv?.text} matched={job.skills.filter((s) => hits.has(s))} onChanged={onReload} />
           )}
           {mode === "pipeline" && (job.status === "interview" || job.status === "offer") && <NegotiationBox key={`${job.id}-nego`} job={job} pay={pay} onUpdate={onUpdate} />}
-          {(mode === "pipeline" || job.documents) && <Documents key={`${job.id}-docs`} job={job} skills={skills} onChanged={onReload} />}
+          <Documents key={`${job.id}-docs`} job={job} skills={skills} onChanged={onReload} />
           {mode === "pipeline" && <NextStep key={job.id} job={job} onUpdate={onUpdate} />}
           {mode === "pipeline" && <Channels job={job} onUpdate={onUpdate} />}
           {mode === "pipeline" && <ContactBox job={job} onUpdate={onUpdate} />}
