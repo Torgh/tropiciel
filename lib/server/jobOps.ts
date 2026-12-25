@@ -309,7 +309,7 @@ export function logEvents(events: EventInput[], checkedUntil?: string, by: JobEv
       applyPatch(job, patch, now, by, false, at < now ? at : now);
       const step = overtaken ? undefined : eventStep(e);
       if (step) addStep(job, step, now.slice(0, 10), true);
-      if (e.kind === "rejection" && !overtaken) delete job.moreSteps;
+      if (e.kind === "rejection" && !overtaken) setSteps(job, []);
       return job;
     });
     if (checkedUntil) db.mailCheckedAt = new Date(checkedUntil).toISOString();

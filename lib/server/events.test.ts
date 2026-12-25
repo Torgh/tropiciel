@@ -74,6 +74,13 @@ describe("planned dates", () => {
     expect(card().moreSteps).toBeUndefined();
   });
 
+  it("drops every planned date on a rejection", async () => {
+    await logEvents([{ job_id: "a", kind: "interview_invite", text: "Rozmowa", date: day(-2) }, { job_id: "a", kind: "task", text: "Zadanie", date: day(-8) }]);
+    await logEvents([{ job_id: "a", kind: "rejection", text: "Odmowa" }]);
+    expect(card().nextStep).toBeUndefined();
+    expect(card().moreSteps).toBeUndefined();
+  });
+
   it("asks for an overdue task, not how the interview went", async () => {
     await patchJobs(["a"], { status: "interview" });
     await logEvents([{ job_id: "a", kind: "task", text: "Zadanie", date: day(1) }]);
