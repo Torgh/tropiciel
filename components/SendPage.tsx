@@ -18,14 +18,13 @@ import { CopyPrompt } from "./ui";
 export function SendPage({ id }: { id?: string }) {
   const router = useRouter();
   const { data, error, load, update } = useBoard();
-  const [sentId, setSentId] = useState<string>();
   if (!data) return <div className="app"><TopNav active="today" /><div className="page">{error ? <p className="error">{error}</p> : <p className="muted">Wczytuję…</p>}</div></div>;
 
   const queue = sendQueue(data.jobs, Date.parse(data.now));
   const job = data.jobs.find((j) => j.id === (id ?? queue[0]?.jobId));
   const rest = queue.filter((q) => q.jobId !== job?.id);
   const next = rest[0] && data.jobs.find((j) => j.id === rest[0].jobId);
-  const sent = !!job && (sentId === job.id || ["applied", "interview", "offer"].includes(job.status));
+  const sent = !!job && ["applied", "interview", "offer"].includes(job.status);
 
   return (
     <TailorProvider onDone={load}>
@@ -76,7 +75,6 @@ export function SendPage({ id }: { id?: string }) {
                   skills={data.profile.skills}
                   onUpdate={(patch) => update([job.id], patch)}
                   onSent={(channel) => {
-                    setSentId(job.id);
                     update([job.id], { status: "applied", appliedAt: localDay(), channel, ...(isReferralStep(job) && { nextStep: null }) });
                   }}
                 />
