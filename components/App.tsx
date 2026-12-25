@@ -92,12 +92,13 @@ export function App() {
             <span className="muted small scan-info" title={data?.lastScan?.at}>
               {data?.lastScan ? `Skan ${agoTime(data.lastScan.at)}` : "Jeszcze nie skanowano"}
             </span>
-            <button className="btn" onClick={() => setAdding(true)} title="Dodaj ofertę z linku albo wpisaną ręcznie">
-              Dodaj ofertę
+            <button className="btn head-btn" onClick={() => setAdding(true)} aria-label="Dodaj ofertę" title="Dodaj ofertę z linku albo wpisaną ręcznie">
+              <Icon name="plus" size={16} />
+              <span>Dodaj ofertę</span>
             </button>
-            <button className="btn primary" onClick={runScan} disabled={scanning || !data?.profile.keywords.length} title={data?.profile.keywords.length ? "Szuka nowych ofert na portalach" : "Najpierw ustaw frazy w Ustawieniach"}>
+            <button className="btn primary head-btn" onClick={runScan} aria-label={scanning ? "Skanuję…" : "Skanuj"} disabled={scanning || !data?.profile.keywords.length} title={data?.profile.keywords.length ? "Szuka nowych ofert na portalach" : "Najpierw ustaw frazy w Ustawieniach"}>
               <Icon name="refresh" size={16} />
-              {scanning ? "Skanuję…" : "Skanuj"}
+              <span>{scanning ? "Skanuję…" : "Skanuj"}</span>
             </button>
           </>
         }

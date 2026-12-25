@@ -15,7 +15,7 @@
   --strong-soft: light-dark(#ecfdf5, #062a20);
   --good: light-dark(#0e7490, #22d3ee);
   --good-soft: light-dark(#ecfeff, #08303a);
-  --partial: light-dark(#b45309, #fbbf24);
+  --partial: light-dark(#a34a08, #fbbf24);
   --partial-soft: light-dark(#fffbeb, #33260a);
   --weak: light-dark(#b91c1c, #f87171);
   --weak-soft: light-dark(#fef2f2, #361313);
@@ -2463,18 +2463,6 @@ a.rating:hover {
 }
 
 /* ───────── offer detail tabs ───────── */
-.next-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
-  margin-top: 14px;
-  padding: 11px 14px;
-  border-radius: 10px;
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-  font-size: 14px;
-}
 .detail-tabs {
   display: flex;
   gap: 2px;
@@ -2796,4 +2784,125 @@ a.rating:hover {
 }
 .send-progress {
   flex: 1 1 180px;
+}
+
+/* ───────── what to do on the card now ───────── */
+.stage-lead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.stage-lead.urgent {
+  background: var(--partial-soft);
+  color: var(--partial);
+}
+.stage-lead-text {
+  flex: 1 1 200px;
+  display: grid;
+  color: var(--text);
+}
+.card-section {
+  scroll-margin-top: 12px;
+}
+.later-box summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.later-box[open] summary {
+  margin-bottom: 10px;
+}
+.row-why {
+  margin-top: 4px;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row-why.gap {
+  margin-top: 1px;
+  color: var(--partial);
+}
+.panel.advice {
+  border-color: var(--accent);
+}
+.panel.advice p {
+  margin: 4px 0 0;
+}
+
+/* ───────── phone: views at the bottom, one-line header ───────── */
+.nav .icon,
+.head-btn:not(.primary) .icon {
+  display: none;
+}
+@media (max-width: 640px) {
+  .nav {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 6;
+    gap: 0;
+    padding: 4px 4px max(4px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .nav a,
+  .nav button {
+    position: relative;
+    flex: 1 1 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    padding: 6px 0 4px;
+    font-size: 11.5px;
+  }
+  .nav .icon,
+  .head-btn:not(.primary) .icon {
+    display: block;
+  }
+  .nav .badge {
+    position: absolute;
+    top: 2px;
+    left: calc(50% + 6px);
+    min-width: 17px;
+    padding: 0 4px;
+    font-size: 10.5px;
+    line-height: 16px;
+  }
+  .head-btn {
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    justify-content: center;
+  }
+  .head-btn > span {
+    display: none;
+  }
+  .app {
+    padding-bottom: 60px;
+  }
+  .page {
+    padding-bottom: 130px;
+  }
+  .send-page {
+    padding-bottom: 16px;
+  }
+  .send-bar {
+    gap: 6px 12px;
+    padding: 8px 12px;
+  }
+  .send-progress {
+    flex-basis: 100%;
+  }
+  .savebar {
+    bottom: 58px;
+  }
+  .toast {
+    bottom: 74px;
+  }
 }

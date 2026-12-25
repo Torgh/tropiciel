@@ -38,8 +38,9 @@ import { FollowUp } from "./FollowUp";
 import { NegotiationBox } from "./Negotiation";
 import { SameCompany } from "./SameCompany";
 import { SentButton } from "./SentButton";
+import { StageLead, type CardSection } from "./StageLead";
 import { TailorButton } from "./Tailor";
-import { Icon, Kbd, Logo, ScoreRing } from "./ui";
+import { Kbd, Logo, ScoreRing } from "./ui";
 
 type DetailTab = "fit" | "offer" | "company" | "app";
 const TABS: { id: DetailTab; label: string }[] = [
@@ -48,6 +49,13 @@ const TABS: { id: DetailTab; label: string }[] = [
   { id: "company", label: "Firma" },
   { id: "app", label: "Aplikacja" },
 ];
+
+/** Sections of the application tab that a stage puts first. */
+const FIRST: Partial<Record<Status, string[]>> = {
+  applied: ["followup", "steps", "contact"],
+  interview: ["steps", "documents", "followup", "contact"],
+  offer: ["negotiation", "steps"],
+};
 
 interface Props {
   job: Job;
@@ -87,6 +95,37 @@ export function JobDetail({ job, jobs, mode, skills, cvHash, companies, pay, onU
   const [now] = useState(() => Date.now());
   const followDue = !!followUpState(job, now)?.due;
   const meta = [job.workMode && WORK_MODE_LABEL[job.workMode], job.location, job.seniority && SENIORITY_LABEL[job.seniority]].filter(Boolean);
+
+  const showSection = (section: CardSection) => {
+    setTab("app");
+    // After the tab has rendered.
+    setTimeout(() => document.getElementById(`card-${section}`)?.scrollIntoView({ block: "start", behavior: "smooth" }), 50);
+  };
+  const board = mode === "pipeline";
+  const negotiation = <NegotiationBox key={`${job.id}-nego`} job={job} pay={pay} onUpdate={onUpdate} />;
+  const sections: Record<CardSection | "negotiation" | "channel" | "contact" | "notes", React.ReactNode> = {
+    followup: board && (job.status === "applied" || job.status === "interview") && (
+      <FollowUp key={`${job.id}-fu`} job={job} cvText={skills?.cv?.text} matched={job.skills.filter((s) => hits.has(s))} onChanged={onReload} />
+    ),
+    negotiation: !board ? null : job.status === "offer" ? (
+      negotiation
+    ) : (
+      job.status === "interview" && (
+        <details className="later-box">
+          <summary>Negocjacje: gdy firma zapyta o kwotę albo złoży ofertę</summary>
+          {negotiation}
+        </details>
+      )
+    ),
+    documents: <Documents key={`${job.id}-docs`} job={job} skills={skills} onChanged={onReload} />,
+    steps: board && <NextStep key={job.id} job={job} onUpdate={onUpdate} />,
+    channel: board && <Channels job={job} onUpdate={onUpdate} />,
+    contact: board && <ContactBox job={job} onUpdate={onUpdate} />,
+    history: board && <Timeline key={`${job.id}-tl`} job={job} onChanged={onReload} />,
+    notes: <Notes key={`${job.id}-notes`} job={job} onUpdate={onUpdate} />,
+  };
+  // What the stage needs goes first; an empty section takes no room.
+  const order = ([...(FIRST[job.status] ?? []), "documents", "steps", "contact", "history", "notes", "channel", "negotiation"] as (keyof typeof sections)[]).filter((x, i, all) => all.indexOf(x) === i && sections[x]);
 
   return (
     <article className="detail">
@@ -175,14 +214,14 @@ export function JobDetail({ job, jobs, mode, skills, cvHash, companies, pay, onU
               </select>
             )}
             {(job.status === "interesting" || job.status === "applying") && (
-              <SentButton job={job} onSent={() => onUpdate({ status: "applied", appliedAt: localDay() }, "Zapisano jako wysłane")} />
+              <SentButton quiet job={job} onSent={() => onUpdate({ status: "applied", appliedAt: localDay() }, "Zapisano jako wysłane")} />
             )}
           </>
         )}
         <button className={`btn${job.starred ? " starred" : ""}`} onClick={() => onUpdate({ starred: !job.starred })} title="Wyróżnij">
           {job.starred ? "★" : "☆"}
         </button>
-        {(job.status === "new" || job.status === "interesting" || job.status === "applying") && <TailorButton jobs={[job]} />}
+        {job.status === "new" && <TailorButton jobs={[job]} />}
         <span className="spacer" />
         {job.links.filter((l, i, all) => all.findIndex((x) => x.source === l.source) === i).map((l, i) => (
           <a key={l.url} className="btn" href={l.url} target="_blank" rel="noreferrer">
@@ -202,18 +241,7 @@ export function JobDetail({ job, jobs, mode, skills, cvHash, companies, pay, onU
         </div>
       )}
 
-      {mode === "pipeline" && job.nextStep && (
-        <div className="next-banner">
-          <Icon name="calendar" size={18} />
-          <b>Następny krok: {job.nextStep.text}</b>
-          {job.nextStep.date && <span>{job.nextStep.date.slice(8, 10)}.{job.nextStep.date.slice(5, 7)}.{job.nextStep.date.slice(0, 4)}{job.nextStep.time && ` ${job.nextStep.time}`}</span>}
-          {job.nextStep.date && (
-            <a className="btn small" href={`/api/ics?id=${job.id}`}>
-              Do kalendarza
-            </a>
-          )}
-        </div>
-      )}
+      {mode === "pipeline" && <StageLead job={job} onShow={showSection} />}
 
       <div className="detail-tabs" role="tablist" aria-label="Sekcje oferty">
         {TABS.map((t) => (
@@ -304,16 +332,11 @@ export function JobDetail({ job, jobs, mode, skills, cvHash, companies, pay, onU
 
       {tab === "app" && (
         <div className="tab-body">
-          {mode === "pipeline" && (job.status === "applied" || job.status === "interview") && (
-            <FollowUp key={`${job.id}-fu`} job={job} cvText={skills?.cv?.text} matched={job.skills.filter((s) => hits.has(s))} onChanged={onReload} />
-          )}
-          {mode === "pipeline" && (job.status === "interview" || job.status === "offer") && <NegotiationBox key={`${job.id}-nego`} job={job} pay={pay} onUpdate={onUpdate} />}
-          <Documents key={`${job.id}-docs`} job={job} skills={skills} onChanged={onReload} />
-          {mode === "pipeline" && <NextStep key={job.id} job={job} onUpdate={onUpdate} />}
-          {mode === "pipeline" && <Channels job={job} onUpdate={onUpdate} />}
-          {mode === "pipeline" && <ContactBox job={job} onUpdate={onUpdate} />}
-          {mode === "pipeline" && <Timeline key={`${job.id}-tl`} job={job} onChanged={onReload} />}
-          <Notes key={`${job.id}-notes`} job={job} onUpdate={onUpdate} />
+          {order.map((name) => (
+            <div key={name} id={`card-${name}`} className="card-section">
+              {sections[name]}
+            </div>
+          ))}
         </div>
       )}
     </article>

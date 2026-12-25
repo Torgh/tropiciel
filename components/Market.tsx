@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { MIN_SAMPLE, type Effectiveness, type EffectRow, type Funnel, type Insights, type SalaryBand } from "@/lib/insights";
+import { adviceFrom, MIN_SAMPLE, type Advice, type Effectiveness, type EffectRow, type Funnel, type Insights, type SalaryBand } from "@/lib/insights";
 import { ago, plural } from "@/lib/format";
 import { CHANNEL_LABEL, DISMISS_LABEL, REJECT_LABEL, SENIORITY_LABEL, SOURCE_LABEL, type LearningPlan, type Seniority } from "@/lib/types";
 import { api } from "./api";
@@ -11,7 +11,7 @@ const k = (v: number) => `${(v / 1000).toLocaleString("pl-PL", { maximumFraction
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 /** A share of a handful of applications would only mislead. */
-const rate = (r: { applied: number; interviews: number }) => (r.applied < MIN_SAMPLE ? <span className="muted">za mało danych</span> : pct(r.interviews / r.applied));
+const rate = (r: { applied: number; interviews: number }) => (r.applied < MIN_SAMPLE ? <span className="muted" title={`Od ${MIN_SAMPLE} aplikacji`}>–</span> : pct(r.interviews / r.applied));
 
 const CONTRACT_NAME = { b2b: "B2B netto", uop: "UoP brutto" } as const;
 
@@ -63,6 +63,7 @@ export function Market() {
           <div className="panel">Brak ofert w tym okresie – uruchom skan.</div>
         ) : (
           <>
+            {data.funnel.stages.find((x) => x.key === "applied")!.count > 0 && <AdviceBox advice={adviceFrom(data.effect, data.funnel.channels)} />}
             <div className="kpis">
               <Tile label="Ofert" value={String(ins.total)} sub={`${pct(ins.withSalary / ins.total)} z widełkami`} />
               <Tile label="Mediana B2B" value={median("b2b") ? k(median("b2b")!.median) : "–"} sub={median("b2b") ? `netto / mies. · ${median("b2b")!.n} ofert` : "za mało ofert"} />
@@ -369,6 +370,16 @@ function GapsChart({ gaps }: { gaps: Insights["gaps"] }) {
 }
 
 /** What works: interviews by the offer's score and age, and where the companies say no. */
+/** The conclusion first, the tables behind it below. */
+function AdviceBox({ advice }: { advice: Advice }) {
+  return (
+    <section className="panel advice" aria-label="Wniosek">
+      <h2>{advice.title}</h2>
+      <p>{advice.text}</p>
+    </section>
+  );
+}
+
 function EffectSection({ effect }: { effect: Effectiveness }) {
   const table = (name: string, rows: EffectRow[]) => (
     <div className="table-wrap">

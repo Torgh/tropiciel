@@ -1,15 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { Icon } from "./ui";
+import { Icon, type IconName } from "./ui";
 
 export type AppTab = "today" | "inbox" | "pipeline";
 type Active = AppTab | "insights" | "calculator" | "settings";
 
-const APP_TABS: { id: AppTab; label: string }[] = [
-  { id: "today", label: "Dziś" },
-  { id: "inbox", label: "Skrzynka" },
-  { id: "pipeline", label: "Pipeline" },
+const APP_TABS: { id: AppTab; label: string; icon: IconName }[] = [
+  { id: "today", label: "Dziś", icon: "calendar" },
+  { id: "inbox", label: "Skrzynka", icon: "mail" },
+  { id: "pipeline", label: "Pipeline", icon: "columns" },
 ];
 
 /** The same header on every page: the board's views, the market, the calculator, settings. */
@@ -36,6 +36,7 @@ export function TopNav({
           const count = counts?.[t.id];
           const body = (
             <>
+              <Icon name={t.icon} />
               {t.label}
               {count ? <span className="badge">{count}</span> : null}
             </>
@@ -52,9 +53,11 @@ export function TopNav({
           );
         })}
         <Link className={active === "insights" ? "active" : ""} aria-current={active === "insights" ? "page" : undefined} href="/insights">
+          <Icon name="chart" />
           Rynek
         </Link>
         <Link className={active === "calculator" ? "active" : ""} aria-current={active === "calculator" ? "page" : undefined} href="/calculator">
+          <Icon name="calculator" />
           Kalkulator
         </Link>
       </nav>
