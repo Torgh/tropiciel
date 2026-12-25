@@ -1,6 +1,7 @@
 import { todos } from "@/lib/jobs";
+import { addOffer } from "@/lib/server/addOffer";
 import { patchJobs, type JobPatch } from "@/lib/server/jobOps";
-import { handle } from "@/lib/server/route";
+import { fromBoard, handle } from "@/lib/server/route";
 import { readDb, readProfile } from "@/lib/server/store";
 import type { BoardData } from "@/lib/view";
 
@@ -33,6 +34,12 @@ export async function GET() {
       },
     };
   });
+}
+
+/** { url } or { url?, offer } – adds an offer the user found. It may fetch the link, so only the board may ask. */
+export async function POST(req: Request) {
+  if (!fromBoard(req)) return Response.json({ error: "Tylko z tablicy Tropiciela." }, { status: 403 });
+  return handle(async () => addOffer((await req.json()) as Parameters<typeof addOffer>[0]));
 }
 
 export async function PATCH(req: Request) {

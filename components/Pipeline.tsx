@@ -116,6 +116,7 @@ export function Pipeline({ jobs, skills, cvHash, companies, pay, onUpdate, onRel
       {open && (
         <aside className="pipeline-detail">
           <JobDetail
+            jobs={jobs}
             key={open.id}
             job={open}
             mode="pipeline"

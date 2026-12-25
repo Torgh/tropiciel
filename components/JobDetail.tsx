@@ -32,6 +32,8 @@ import { Documents, Timeline } from "./Application";
 import { ContactBox } from "./ContactBox";
 import { FollowUp } from "./FollowUp";
 import { NegotiationBox } from "./Negotiation";
+import { SameCompany } from "./SameCompany";
+import { SentButton } from "./SentButton";
 import { TailorButton } from "./Tailor";
 import { Icon, Kbd, Logo, ScoreRing } from "./ui";
 
@@ -45,6 +47,8 @@ const TABS: { id: DetailTab; label: string }[] = [
 
 interface Props {
   job: Job;
+  /** The whole board, for other applications to this company. */
+  jobs: Job[];
   mode: "inbox" | "pipeline";
   skills?: SkillSource;
   cvHash?: string;
@@ -56,7 +60,7 @@ interface Props {
   onReload: () => void;
 }
 
-export function JobDetail({ job, mode, skills, cvHash, companies, pay, onUpdate, onClose, onReload }: Props) {
+export function JobDetail({ job, jobs, mode, skills, cvHash, companies, pay, onUpdate, onClose, onReload }: Props) {
   const [description, setDescription] = useState<{ id: string; text?: string; error?: string }>();
   const hits = useMemo(() => (skills ? matchedSkills([...job.skills, ...(job.niceSkills ?? [])], skills) : new Set<string>()), [job, skills]);
   const company = companyResearch(companies, job.company);
@@ -125,7 +129,7 @@ export function JobDetail({ job, mode, skills, cvHash, companies, pay, onUpdate,
           </>
         ) : (
           <>
-            <select value={job.status} onChange={(e) => onUpdate({ status: e.target.value as Status })} aria-label="Status">
+            <select value={job.status} onChange={(e) => onUpdate({ status: e.target.value as Status }, `Przeniesiono do ${STATUS_LABEL[e.target.value as Status]}`)} aria-label="Status">
               {STATUSES.map((s) => (
                 <option key={s} value={s}>
                   {STATUS_LABEL[s]}
@@ -152,9 +156,7 @@ export function JobDetail({ job, mode, skills, cvHash, companies, pay, onUpdate,
               </select>
             )}
             {(job.status === "interesting" || job.status === "applying") && (
-              <button className="btn yes" onClick={() => onUpdate({ status: "applied", appliedAt: localDay() }, "Zapisano jako wysłane")}>
-                Wysłane
-              </button>
+              <SentButton job={job} onSent={() => onUpdate({ status: "applied", appliedAt: localDay() }, "Zapisano jako wysłane")} />
             )}
           </>
         )}
@@ -169,6 +171,8 @@ export function JobDetail({ job, mode, skills, cvHash, companies, pay, onUpdate,
           </a>
         ))}
       </div>
+
+      {["new", "interesting", "applying"].includes(job.status) && <SameCompany job={job} jobs={jobs} />}
 
       {stale && (
         <div className={`stale-box ${stale.level}`}>

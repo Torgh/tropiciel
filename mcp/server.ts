@@ -12,9 +12,9 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { followUpState } from "../lib/followup";
 import { computeFunnel, computeInsights, negotiation, POSITION_LABEL } from "../lib/insights";
-import { checkCv, cvProblems } from "../lib/cvCheck";
+import { blanksIn, checkCv, cvProblems } from "../lib/cvCheck";
 import { runProblems } from "../lib/digest";
-import { careersApi, citiesFor, compareJobs, companyResearch, reasonGroup, seniorityFrom, sendQueue, staleness, targetsToCheck, techMatch, TITLE_MISMATCH, todos } from "../lib/jobs";
+import { careersApi, citiesFor, compareJobs, companyResearch, reasonGroup, sameCompany, seniorityFrom, sendQueue, staleness, targetsToCheck, techMatch, TITLE_MISMATCH, todos } from "../lib/jobs";
 import { b2bEquivalent, b2bNet, formatOnHand, onHandRange, paySettings, TAX_FORM_LABEL, uopNet, ZUS_LABEL, type B2bSettings } from "../lib/pay";
 import { formatSalary, parseSalaryText } from "../lib/salary";
 import { saveCv } from "../lib/server/cv";
@@ -360,6 +360,19 @@ function followUpText(j: Job): string {
   return `Follow-up${f.stage === "interview" ? " po rozmowie" : ""}: ${f.quietDays} d bez odpowiedzi, wysłano przypomnień: ${f.count}${f.due ? " – czas się przypomnieć" : f.giveUp ? " – rozważ zamknięcie" : ""}`;
 }
 
+/** Other applications to the same company, for an offer not sent yet. */
+function sameCompanyText(j: Job): string {
+  if (!["new", "interesting", "applying"].includes(j.status)) return "";
+  const others = sameCompany(Object.values(readDb().jobs), j);
+  return others.length ? `⚠ Inne aplikacje w tej firmie: ${others.map((o) => `${o.title} [${o.id}] ${o.status === "closed" ? "odmowa" : STATUS_LABEL[o.status]}`).join("; ")}. Powiedz o tym użytkownikowi.` : "";
+}
+
+/** Blanks that went out with an application: the user should know at once. */
+function blanksText(jobs: Job[]): string {
+  const left = jobs.filter((j) => j.status === "applied" && blanksIn(j));
+  return left.length ? `\n⚠ W dokumentach zostały puste pola „[do uzupełnienia]”: ${left.map((j) => `${j.title} @ ${j.company} (${blanksIn(j)})`).join(", ")}. Zapytaj, czy wysłana wersja była uzupełniona.` : "";
+}
+
 function jobDetails(j: Job, company?: CompanyInfo): string {
   const lines = [
     `# ${j.title} @ ${j.company}`,
@@ -384,6 +397,7 @@ function jobDetails(j: Job, company?: CompanyInfo): string {
     j.contact ? `Kontakt: ${[j.contact.name, j.contact.role, j.contact.email, j.contact.phone, j.contact.linkedin].filter(Boolean).join(", ")}` : "",
     j.appliedAt ? `Wysłano: ${j.appliedAt}${j.channel ? ` (${CHANNEL_LABEL[j.channel]})` : ""}` : "",
     j.previousId ? `Wcześniejsza aplikacja na tę rolę: ${j.previousId}` : "",
+    sameCompanyText(j),
     followUpText(j),
     j.events?.length ? `Historia:\n${j.events.map((e) => `  ${e.at.slice(0, 10)} ${EVENT_LABEL[e.kind]}: ${e.text}${e.subject ? ` [${e.subject}]` : ""}`).join("\n")}` : "",
     `Dokumenty: ${DOC_KINDS.filter((k) => j.documents?.[k]).map((k) => `${DOC_LABEL[k]} (${j.documents![k]!.updatedAt.slice(0, 10)})`).join(", ") || "brak"}`,
@@ -901,7 +915,7 @@ server.registerTool(
     const jobs = await logEvents(events, checked_until);
     const head = checked_until ? `Skrzynka sprawdzona do ${checked_until.slice(0, 16).replace("T", " ")}.` : "";
     if (!jobs.length) return `${head} Brak nowych zdarzeń.`.trim();
-    return `${head}\nZapisano:\n${jobs.map((j) => `- ${oneLine(j)} → ${STATUS_LABEL[j.status]}${j.nextStep ? ` · ${j.nextStep.text}${j.nextStep.date ? ` (${j.nextStep.date}${j.nextStep.time ? ` ${j.nextStep.time}` : ""})` : ""}` : ""}`).join("\n")}`.trim();
+    return `${head}\nZapisano:\n${jobs.map((j) => `- ${oneLine(j)} → ${STATUS_LABEL[j.status]}${j.nextStep ? ` · ${j.nextStep.text}${j.nextStep.date ? ` (${j.nextStep.date}${j.nextStep.time ? ` ${j.nextStep.time}` : ""})` : ""}` : ""}`).join("\n")}${events.some((e) => e.kind === "sent") ? blanksText(jobs) : ""}`.trim();
   }),
 );
 
@@ -948,6 +962,7 @@ server.registerTool(
       `Pakiet zapisany: „${job.title} @ ${job.company}” → ${STATUS_LABEL[job.status]}. Podgląd, PDF i DOCX: http://127.0.0.1:3100/?job=${job.id}`,
       blanks ? `Pola do uzupełnienia przez użytkownika: ${blanks}. Wymień je w odpowiedzi.` : "",
       checkText(job),
+      sameCompanyText(job),
       job.fit?.gaps.length ? `Braki do omówienia z użytkownikiem: ${job.fit.gaps.join("; ")}` : "",
       `Ogłoszenie: ${job.url}`,
     ]
@@ -1239,7 +1254,7 @@ server.registerTool(
       appliedAt: a.applied_at,
       offered: a.offered,
     });
-    return `Zaktualizowano:\n${jobs.map((j) => `- ${oneLine(j)} → ${STATUS_LABEL[j.status]}`).join("\n")}`;
+    return `Zaktualizowano:\n${jobs.map((j) => `- ${oneLine(j)} → ${STATUS_LABEL[j.status]}`).join("\n")}${a.status === "applied" ? blanksText(jobs) : ""}`;
   }),
 );
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { careersApi, compareJobs, filterReason, inboxMismatches, jobKey, matchesKeywords, reasonGroup, sendQueue, seniorityFrom, stackMatch, staleness, targetsToCheck, todos, workModeFrom } from "./jobs";
+import { careersApi, compareJobs, filterReason, hotOffers, inboxMismatches, jobKey, matchesKeywords, reasonGroup, sameCompany, sendQueue, seniorityFrom, stackMatch, staleness, targetsToCheck, todos, workModeFrom } from "./jobs";
 import { DEFAULT_PROFILE, type Job, type Profile } from "./types";
 
 const profile: Profile = { ...DEFAULT_PROFILE, locations: ["Kraków"], excludeKeywords: ["php"], minMonthlyPln: 20000 };
@@ -215,6 +215,44 @@ describe("offers waiting for the user", () => {
     expect(q.map((x) => x.jobId)).toEqual(["ready", "ending", "best"]);
     expect(q[0]).toMatchObject({ ready: true });
     expect(q[1].why).toContain("wygasa za 2 dni");
+  });
+
+  it("puts a fresh offer before a better rated ghost, and names the company already applied to", () => {
+    const q = sendQueue(
+      [
+        job({ id: "ghost", company: "G", status: "interesting", fit: fit(86), publishedAt: "2026-07-01T00:00:00Z" }),
+        job({ id: "fresh", company: "F", status: "interesting", fit: fit(75), publishedAt: "2026-11-10T00:00:00Z" }),
+        job({ id: "sent", company: "F sp. z o.o.", status: "applied" }),
+      ],
+      now,
+    );
+    expect(q.map((x) => x.jobId)).toEqual(["fresh", "ghost"]);
+    expect(q[0].why).toContain("masz już aplikację w tej firmie");
+    expect(q[1].why.join()).toMatch(/wystawiana od \d+ dni/);
+  });
+
+  it("finds active applications and recent refusals of one company", () => {
+    const own = job({ id: "own", company: "Acme" });
+    const list = [
+      own,
+      job({ id: "no", company: "ACME S.A.", status: "closed", closedReason: "rejected" }),
+      job({ id: "old", company: "Acme", status: "closed", closedReason: "rejected", statusChangedAt: "2025-11-01T00:00:00Z" }),
+      job({ id: "in", company: "Acme", status: "interview" }),
+      job({ id: "picked", company: "Acme", status: "interesting" }),
+    ];
+    expect(sameCompany(list, own, now).map((j) => j.id)).toEqual(["in", "no"]);
+  });
+
+  it("calls an offer hot only when it is new, just published and good", () => {
+    const at = "2026-11-10T00:00:00Z";
+    const list = [
+      job({ id: "yes", fit: fit(80), publishedAt: at }),
+      job({ id: "stack", stackMatch: 90, publishedAt: at }),
+      job({ id: "again", fit: fit(90), publishedAt: at, firstPublishedAt: "2026-08-01T00:00:00Z" }),
+      job({ id: "weak", fit: fit(60), publishedAt: at }),
+      job({ id: "undated", fit: fit(90) }),
+    ];
+    expect(hotOffers(list, now).map((j) => j.id)).toEqual(["yes", "stack"]);
   });
 
   it("reminds weekly of career pages the scan cannot read", () => {

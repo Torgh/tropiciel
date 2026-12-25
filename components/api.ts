@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { blanksIn } from "@/lib/cvCheck";
 import type { Job } from "@/lib/types";
 import type { BoardData } from "@/lib/view";
 
@@ -96,7 +97,9 @@ export function useBoard() {
           for (const k of Object.keys(patch) as (keyof JobUpdate)[]) (prev as Record<string, unknown>)[k] = job?.[k as keyof Job] ?? null;
           return { id, patch: prev };
         });
-        setUndo({ label: undoLabel, before, dismissed: patch.status === "closed" && patch.closedReason === "not_for_me" ? ids : undefined, sent: patch.status === "applied" ? ids.filter((id) => !data.jobs.find((j) => j.id === id)?.channel) : undefined });
+        // Also after dragging a card, where nothing asks first.
+        const blanks = patch.status === "applied" ? data.jobs.filter((j) => ids.includes(j.id)).reduce((n, j) => n + blanksIn(j), 0) : 0;
+        setUndo({ label: blanks ? `${undoLabel}. Puste pola w dokumentach: ${blanks}` : undoLabel, before, dismissed: patch.status === "closed" && patch.closedReason === "not_for_me" ? ids : undefined, sent: patch.status === "applied" ? ids.filter((id) => !data.jobs.find((j) => j.id === id)?.channel) : undefined });
       }
       return send(ids.map((id) => ({ id, patch })));
     },

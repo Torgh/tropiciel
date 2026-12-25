@@ -12,6 +12,8 @@ import { api, useBoard, type JobUpdate } from "./api";
 import { ContactBox } from "./ContactBox";
 import { CvCheckBox } from "./CvCheckBox";
 import { TopNav } from "./Nav";
+import { SameCompany } from "./SameCompany";
+import { SentButton } from "./SentButton";
 import { ReviseCv, TailorButton, TailorProvider } from "./Tailor";
 import { CopyPrompt } from "./ui";
 
@@ -54,6 +56,7 @@ export function SendPage({ id }: { id?: string }) {
                   </Link>
                 )}
               </header>
+              {!sent && <SameCompany job={job} jobs={data.jobs} />}
               {sent ? (
                 <section className="panel">
                   <h2>Wysłane</h2>
@@ -163,7 +166,7 @@ function Steps({ job, cvText, cvHash, skills, onReload, onUpdate, onSent }: { jo
               ))}
             </select>
           </label>
-          <button className="btn yes" onClick={() => onSent(channel)}>Wysłane</button>
+          <SentButton job={job} onSent={() => onSent(channel)} />
         </div>
       </section>
     </>

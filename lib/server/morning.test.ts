@@ -143,6 +143,12 @@ describe("what the user is told", () => {
     expect(digest([card("a", "justjoin", { status: "interesting" })], [], 2, [], NOW)).toEqual({ title: "Tropiciel: plan na dziś", lines: ["Nowe dziś: 2, w Skrzynce 0", "Do wysłania: 1 (z gotowym CV: 0)"] });
   });
 
+  it("speaks up later in the day only about a fresh good offer", () => {
+    const hot = card("Acme", "justjoin", { fit: { score: 82, verdict: "strong", summary: "", strengths: [], gaps: [], ratedAt: iso(0) } });
+    expect(digest([hot], [], 1, ["x"], NOW, { later: true })).toBeUndefined();
+    expect(digest([hot], [], 1, [], NOW, { later: true, hot: [hot] })).toEqual({ title: "Tropiciel: świeża dobra oferta", lines: ["82 · Engineering Manager, Acme"] });
+  });
+
   it("shows scan errors until a later scan works, and a schedule that stopped", () => {
     const scan = (at: string, error?: string) => ({ at, since: at, added: 0, results: [{ source: "nofluff" as const, found: 0, added: 0, error }] });
     expect(runProblems(scan(iso(0), "HTTP 503"), undefined, NOW)).toEqual(["No Fluff Jobs: HTTP 503"]);

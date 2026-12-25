@@ -1,5 +1,6 @@
 import { digest } from "../digest";
-import { expectedScore, sendQueue, todos } from "../jobs";
+import { localDay } from "../format";
+import { expectedScore, hotOffers, sendQueue, todos } from "../jobs";
 import type { Job, Profile } from "../types";
 import { checkOffers } from "./alive";
 import { runClaude } from "./claude";
@@ -43,7 +44,7 @@ export function claudePrompt(work: NonNullable<ReturnType<typeof claudeWork>>, g
     .join("\n");
 }
 
-/** The scheduled morning: scan, are the offers still up, Claude (if turned on), what to tell the user. */
+/** The scheduled run: scan, are the offers still up, Claude (if turned on), what to tell the user. */
 export async function morning(log: (line: string) => void = () => {}, claude: (prompt: string) => Promise<string> = (prompt) => runClaude(prompt, MORNING_TOOLS, CLAUDE_MS)) {
   const errors: string[] = [];
   const step = async <T>(name: string, run: () => Promise<T>): Promise<T | undefined> => {
@@ -55,6 +56,10 @@ export async function morning(log: (line: string) => void = () => {}, claude: (p
       return undefined;
     }
   };
+  const started = Date.now();
+  // The schedule may run it several times a day: packages and the day's plan belong to the first good run.
+  const last = readDb().morning;
+  const later = !!last && !last.errors.length && localDay(new Date(last.at)) === localDay(new Date(started));
   const s = await step("Skan", () => scan());
   if (s) log(`Skan od ${s.since.slice(0, 10)}: ${s.added} nowych, ${s.skipped} odfiltrowanych. ${s.results.map((r) => `${r.source} ${r.added}/${r.found}${r.error ? ` (${r.error})` : ""}`).join(", ")}`);
   const a = await step("Sprawdzanie ofert", () => checkOffers());
@@ -62,7 +67,7 @@ export async function morning(log: (line: string) => void = () => {}, claude: (p
 
   const profile = readProfile();
   const jobs = () => Object.values(readDb().jobs);
-  const work = claudeWork(jobs(), profile);
+  const work = claudeWork(jobs(), later ? { ...profile, morning: { ...profile.morning, packages: 0 } } : profile);
   if (work) {
     const good = jobs().filter((j) => !j.demo && j.status === "new" && (j.fit?.score ?? 0) >= 70 && !j.documents?.cv).map((j) => j.id);
     const answer = await step("Ocena ofert", () => claude(claudePrompt(work, good)));
@@ -74,6 +79,7 @@ export async function morning(log: (line: string) => void = () => {}, claude: (p
     db.morning = { at: new Date().toISOString(), errors };
   });
   const db = readDb();
+  const hot = hotOffers(jobs()).filter((j) => Date.parse(j.foundAt) >= started);
   const scanErrors = (s?.results ?? []).filter((r) => r.error).map((r) => `${r.source}: ${r.error}`);
-  return { errors, note: digest(jobs(), todos(jobs(), profile.cv?.hash, Date.now(), db.companies), s?.added ?? 0, [...errors, ...scanErrors]) };
+  return { errors, note: digest(jobs(), todos(jobs(), profile.cv?.hash, Date.now(), db.companies), s?.added ?? 0, [...errors, ...scanErrors], Date.now(), { hot, later }) };
 }

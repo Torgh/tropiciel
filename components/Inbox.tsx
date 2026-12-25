@@ -189,6 +189,7 @@ export function Inbox({ jobs, skills, cvHash, companies, pay, onUpdate, onReload
       <div className="inbox-detail">
         {selected ? (
           <JobDetail
+            jobs={jobs}
             key={selected.id}
             job={selected}
             mode="inbox"

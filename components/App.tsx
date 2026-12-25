@@ -8,6 +8,7 @@ import { paySettings } from "@/lib/pay";
 import { CHANNEL_LABEL, CHANNELS, DISMISS_LABEL, DISMISS_REASONS, SOURCE_LABEL, type SourceId } from "@/lib/types";
 import type { BoardData } from "@/lib/view";
 import { api, saveOnboarding, useBoard } from "./api";
+import { AddOffer } from "./AddOffer";
 import { Inbox } from "./Inbox";
 import { TopNav, type AppTab } from "./Nav";
 import { Pipeline } from "./Pipeline";
@@ -22,6 +23,7 @@ export function App() {
   const { data, error, setError, load, update, undo, undoLast, dismissUndo } = useBoard();
   const [tab, setTab] = useState<Tab>("today");
   const [scanning, setScanning] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [scanMsg, setScanMsg] = useState<React.ReactNode>();
   /** ?job=<id> opens that offer (Claude links to cards like this). */
   const [linkedId, setLinkedId] = useState<string>();
@@ -114,6 +116,9 @@ export function App() {
             <span className="muted small scan-info" title={data?.lastScan?.at}>
               {data?.lastScan ? `Skan ${agoTime(data.lastScan.at)}` : "Jeszcze nie skanowano"}
             </span>
+            <button className="btn" onClick={() => setAdding(true)} title="Dodaj ofertę z linku albo wpisaną ręcznie">
+              Dodaj ofertę
+            </button>
             <button className="btn primary" onClick={runScan} disabled={scanning || !data?.profile.keywords.length} title={data?.profile.keywords.length ? "Szuka nowych ofert na portalach" : "Najpierw ustaw frazy w Ustawieniach"}>
               <Icon name="refresh" size={16} />
               {scanning ? "Skanuję…" : "Skanuj"}
@@ -129,6 +134,16 @@ export function App() {
             ✕
           </button>
         </div>
+      )}
+
+      {adding && (
+        <AddOffer
+          onClose={() => setAdding(false)}
+          onAdded={async (id) => {
+            await load();
+            setLinkedId(id);
+          }}
+        />
       )}
 
       <main className="content">

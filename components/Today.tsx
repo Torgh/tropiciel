@@ -5,7 +5,7 @@ import { useState } from "react";
 import { agoTime, localDay } from "@/lib/format";
 import { computeFunnel } from "@/lib/insights";
 import { runProblems } from "@/lib/digest";
-import { ACTIVE, compareJobs, sendQueue, targetsToCheck, techMatch, type QueueItem, type Todo } from "@/lib/jobs";
+import { ACTIVE, compareJobs, hotOffers, sendQueue, targetsToCheck, techMatch, type QueueItem, type Todo } from "@/lib/jobs";
 import { bestOnHand, formatOnHand, onHandRange, type B2bSettings } from "@/lib/pay";
 import { formatSalary } from "@/lib/salary";
 import { STATUS_LABEL, WEEKLY_GOAL, WORK_MODE_LABEL, type Job, type Status } from "@/lib/types";
@@ -13,6 +13,7 @@ import type { BoardData } from "@/lib/view";
 import { api, type JobUpdate } from "./api";
 import { DemoBanner } from "./DemoData";
 import type { AppTab } from "./Nav";
+import { SentButton } from "./SentButton";
 import { TailorButton } from "./Tailor";
 import { CopyPrompt, Icon, ScoreRing, type IconName } from "./ui";
 
@@ -41,6 +42,8 @@ interface Task {
   prompt?: string;
 }
 
+const HOT_SHOWN = 3;
+
 const TARGETS_PROMPT =
   "Zaproponuj 20-30 firm docelowych do Tropiciela na podstawie mojego CV i profilu: sprawdź w sieci, że zatrudniają na takie role, podaj powód i stronę kariery (najlepiej Greenhouse, Lever albo Ashby). Zapisz tylko te, które zatwierdzę."
 
@@ -55,7 +58,7 @@ export function todayCount(data: Pick<BoardData, "todos" | "jobs" | "now" | "pro
   const research = data.todos.some((t) => t.kind === "research") ? 1 : 0;
   const fresh = data.jobs.some((j) => j.status === "new") ? 1 : 0;
   const noTargets = data.profile.cvFileName && !data.profile.targetCompanies?.length ? 1 : 0;
-  return shownTodos(data.todos, queue).length + queue.length + research + fresh + targets + noTargets;
+  return shownTodos(data.todos, queue).length + queue.length + research + fresh + targets + noTargets + Math.min(HOT_SHOWN, hotOffers(data.jobs, now).length);
 }
 
 const PLURAL = (n: number) => (n === 1 ? "rzecz" : "rzeczy");
@@ -137,6 +140,17 @@ export function Today({
       title: "Wybierz 20-30 firm, w których chcesz pracować",
       sub: "Skan będzie pilnował ich stron kariery. Claude zaproponuje listę, a Ty ją zatwierdzisz.",
       prompt: TARGETS_PROMPT,
+    });
+  }
+  for (const j of hotOffers(data.jobs, now).slice(0, HOT_SHOWN)) {
+    tasks.unshift({
+      key: `hot-${j.id}`,
+      icon: "sparkle",
+      tone: "warn",
+      title: `Świeża i dobra: ${j.title}`,
+      sub: [j.company, j.fit && `ocena ${j.fit.score}`, "aplikuj dziś, zanim zbierze się kolejka"].filter(Boolean).join(" · "),
+      action: "Zobacz",
+      onAct: () => onOpen(j.id),
     });
   }
   if (fresh.length) {
@@ -292,9 +306,7 @@ function SendQueue({ queue, jobs, onOpen, onUpdate }: { queue: QueueItem[]; jobs
             <Link className="btn primary" href={`/send?id=${j.id}`}>
               Wyślij
             </Link>
-            <button className="btn yes" onClick={() => onUpdate([j.id], { status: "applied", appliedAt: localDay() }, "Zapisano jako wysłane")}>
-              Wysłane
-            </button>
+            <SentButton job={j} onSent={() => onUpdate([j.id], { status: "applied", appliedAt: localDay() }, "Zapisano jako wysłane")} />
           </div>
         );
       })}
