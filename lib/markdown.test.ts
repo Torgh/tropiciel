@@ -22,6 +22,7 @@ describe("markdown", () => {
 
   it("knows the data processing consent, which is printed small", () => {
     expect(isConsent(parseInline("Wyrażam zgodę na przetwarzanie danych (RODO)."))).toBe(true);
-    expect(isConsent(parseInline("Kierownik zespołu z 12-letnim doświadczeniem"))).toBe(false);
+    expect(isConsent(parseInline("I hereby consent to the processing of my personal data (GDPR)."))).toBe(true);
+    expect(isConsent(parseInline("Kierownik zespołu, wdrożenie RODO i zgodność systemów z GDPR"))).toBe(false);
   });
 });
