@@ -228,6 +228,8 @@ describe("offers waiting for the user", () => {
     );
     expect(q.map((x) => x.jobId)).toEqual(["fresh", "ghost"]);
     expect(q[0].why).toContain("masz już aplikację w tej firmie");
+    const refused = sendQueue([job({ id: "x", company: "R", status: "interesting" }), job({ id: "y", company: "R", status: "closed", closedReason: "rejected" })], now);
+    expect(refused[0].why).toContain("ta firma niedawno odmówiła");
     expect(q[1].why.join()).toMatch(/wystawiana od \d+ dni/);
   });
 
