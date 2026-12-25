@@ -7,6 +7,7 @@ import { ago } from "@/lib/format";
 import { compareJobs, companyResearch, staleness, type SkillSource, techMatch } from "@/lib/jobs";
 import { bestOnHand, formatOnHand, type B2bSettings } from "@/lib/pay";
 import { formatSalary } from "@/lib/salary";
+import { isTask } from "@/lib/steps";
 import { CLOSED_LABEL, STATUS_LABEL, WORK_MODE_LABEL, type CompanyInfo, type Job, type Status } from "@/lib/types";
 import type { JobUpdate } from "./api";
 import { JobDetail } from "./JobDetail";
@@ -207,7 +208,7 @@ const GROUP_DOT: Record<Status, string> = {
 /** What the row should say next: the planned step, or what needs attention, or where it stands. */
 function rowStep(job: Job, now: number): { text: string; tone: "info" | "warn" | "calm" } {
   const today = new Date(now).toISOString().slice(0, 10);
-  if (job.status === "interview" && job.nextStep?.date && job.nextStep.date < today) {
+  if (job.status === "interview" && job.nextStep?.date && job.nextStep.date < today && !isTask(job.nextStep)) {
     return followUpState(job, now)?.due ? { text: "Cisza po rozmowie · zapytaj o decyzję", tone: "warn" } : { text: "Po rozmowie · zapisz, jak poszło", tone: "warn" };
   }
   if (job.nextStep) {

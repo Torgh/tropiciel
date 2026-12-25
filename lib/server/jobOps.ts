@@ -20,6 +20,7 @@ import {
   type Verdict,
 } from "../types";
 import { completeFromText } from "../salary";
+import { addStep, allSteps, sameStep, setSteps } from "../steps";
 import { jobDescription } from "./sources";
 import { readDb, readProfile, updateDb } from "./store";
 
@@ -35,7 +36,12 @@ export interface JobPatch {
   channel?: Channel | null;
   notes?: string;
   starred?: boolean;
+  /** Replaces the nearest step; null drops it, and the one after it takes its place. */
   nextStep?: NextStep | null;
+  /** One more step beside those planned. */
+  addStep?: NextStep;
+  /** A step that is done or called off. */
+  removeStep?: NextStep;
   appliedAt?: string;
   /** What the company proposed; null clears it. */
   offered?: Job["offered"] | null;
@@ -72,13 +78,28 @@ export function pushEvent(job: Job, event: JobEvent) {
   job.events = [...(job.events ?? []), event].sort((a, b) => a.at.localeCompare(b.at));
 }
 
-export function applyPatch(job: Job, patch: JobPatch, now = new Date().toISOString(), by: JobEvent["by"] = "app", recordStatus = true) {
+function cleanStep(step: NextStep | null | undefined): NextStep | undefined {
+  const text = step?.text.trim();
+  if (!step || !text) return undefined;
+  const time = step.date && /^([01]\d|2[0-3]):[0-5]\d$/.test(step.time ?? "") ? step.time : undefined;
+  return { text, date: step.date || undefined, ...(time && { time }), ...(step.kind && { kind: step.kind }) };
+}
+
+export function applyPatch(job: Job, patch: JobPatch, now = new Date().toISOString(), by: JobEvent["by"] = "app", recordStatus = true, statusAt = now) {
+  // An application noted days after it went out: its silence counts from the day it was sent.
+  const sentEarlier = patch.appliedAt && patch.appliedAt < now.slice(0, 10) ? `${patch.appliedAt}T12:00:00.000Z` : undefined;
+  if (sentEarlier && patch.status === "applied") statusAt = sentEarlier;
+  else if (sentEarlier && job.status === "applied" && !patch.status) {
+    job.statusChangedAt = sentEarlier;
+    const sent = job.events?.findLast((e) => e.kind === "sent" && e.by === "app");
+    if (sent) sent.at = sentEarlier;
+  }
   if (patch.status && patch.status !== job.status) {
     const from = job.status;
     job.status = patch.status;
-    job.statusChangedAt = now;
-    if (patch.status === "applied" && !job.appliedAt) job.appliedAt = now.slice(0, 10);
-    if (patch.status === "applied" && (from === "new" || from === "interesting" || from === "applying")) freezeSent(job, now);
+    job.statusChangedAt = statusAt;
+    if (patch.status === "applied" && !job.appliedAt) job.appliedAt = statusAt.slice(0, 10);
+    if (patch.status === "applied" && (from === "new" || from === "interesting" || from === "applying")) freezeSent(job, statusAt);
     if (patch.status !== "closed") {
       delete job.closedReason;
       delete job.dismissReason;
@@ -86,7 +107,7 @@ export function applyPatch(job: Job, patch: JobPatch, now = new Date().toISOStri
     // Sorting out the inbox is not part of an application's story.
     if (recordStatus && !(from === "new" && (patch.status === "interesting" || patch.status === "closed"))) {
       const reason = patch.status === "closed" && patch.closedReason ? ` (${CLOSED_LABEL[patch.closedReason]})` : "";
-      pushEvent(job, { at: now, kind: patch.status === "applied" ? "sent" : "status", text: `${STATUS_LABEL[from]} → ${STATUS_LABEL[patch.status]}${reason}`, by });
+      pushEvent(job, { at: patch.status === "applied" ? statusAt : now, kind: patch.status === "applied" ? "sent" : "status", text: `${STATUS_LABEL[from]} → ${STATUS_LABEL[patch.status]}${reason}`, by });
     }
   }
   if (patch.status === "closed" || job.status === "closed") {
@@ -117,8 +138,16 @@ export function applyPatch(job: Job, patch: JobPatch, now = new Date().toISOStri
     else delete job.offered;
   }
   if (patch.nextStep !== undefined) {
-    if (patch.nextStep && patch.nextStep.text.trim()) job.nextStep = { text: patch.nextStep.text.trim(), date: patch.nextStep.date || undefined, ...(patch.nextStep.date && /^([01]\d|2[0-3]):[0-5]\d$/.test(patch.nextStep.time ?? "") && { time: patch.nextStep.time }) };
-    else delete job.nextStep;
+    const step = cleanStep(patch.nextStep);
+    // Moving a step to another day does not change what it is.
+    if (step && !step.kind && step.text === job.nextStep?.text && job.nextStep.kind) step.kind = job.nextStep.kind;
+    setSteps(job, [...(step ? [step] : []), ...(job.moreSteps ?? [])]);
+  }
+  const extra = cleanStep(patch.addStep);
+  if (extra) addStep(job, extra, now.slice(0, 10));
+  if (patch.removeStep) {
+    const gone = patch.removeStep;
+    setSteps(job, allSteps(job).filter((s) => !sameStep(s, gone)));
   }
   job.updatedAt = now;
 }
@@ -216,15 +245,39 @@ export interface EventInput {
   time?: string;
 }
 
+/** What an event plans: the interview or the task with its deadline. */
+function eventStep(e: EventInput): NextStep | undefined {
+  if (e.kind !== "interview_invite" && e.kind !== "task") return undefined;
+  return cleanStep({ text: e.text, date: e.date, time: e.time, kind: e.kind === "task" ? "task" : "interview" });
+}
+
+/** The same message recorded before: from the mailbox and again from a screenshot, which may show no subject. */
+function isRepeated(x: JobEvent, e: EventInput, at: string): boolean {
+  if (x.kind !== e.kind) return false;
+  const sameDay = x.at.slice(0, 10) === at.slice(0, 10);
+  if (x.subject && e.subject && x.subject === e.subject && sameDay) return true;
+  const sameTerm = !!e.date && x.date === e.date && (!e.time || x.time === e.time);
+  if (e.kind === "interview_invite" && sameTerm) return true;
+  return (!x.subject || !e.subject) && (sameTerm || (sameDay && fold(x.text) === fold(e.text)));
+}
+
+/** A message found late, older than what decided the application since: it belongs in the history, the card stays. */
+function isOvertaken(e: EventInput, job: Job, at: string): boolean {
+  const day = at.slice(0, 10);
+  const later = (kinds: EventKind[]) => job.events?.some((x) => kinds.includes(x.kind) && x.at.slice(0, 10) > day);
+  if (e.kind === "rejection") return !!later(["interview_invite", "task", "offer"]);
+  if (job.status !== "closed" || (job.closedReason !== "rejected" && job.closedReason !== "accepted")) return false;
+  const rejected = job.events?.findLast((x) => x.kind === "rejection")?.at ?? job.statusChangedAt;
+  return rejected.slice(0, 10) > day;
+}
+
 /** What an event does to the card besides being recorded. */
 function eventPatch(e: EventInput, job: Job): JobPatch {
   switch (e.kind) {
     case "sent":
       return job.status === "new" || job.status === "interesting" || job.status === "applying" ? { status: "applied", appliedAt: (e.at ?? "").slice(0, 10) || undefined } : {};
     case "interview_invite":
-      return { status: job.status === "offer" ? undefined : "interview", nextStep: { text: e.text, date: e.date, time: e.time } };
-    case "task":
-      return { nextStep: { text: e.text, date: e.date, time: e.time } };
+      return { status: job.status === "offer" ? undefined : "interview" };
     case "rejection":
       return { status: "closed", closedReason: "rejected", nextStep: null };
     case "offer":
@@ -244,15 +297,19 @@ export function logEvents(events: EventInput[], checkedUntil?: string, by: JobEv
       const job = db.jobs[e.job_id];
       if (!job) throw new NotFound(`Nie ma oferty o id "${e.job_id}".`);
       const at = e.at ? new Date(e.at).toISOString() : new Date().toISOString();
-      const duplicate = job.events?.some((x) => x.kind === e.kind && x.subject && x.subject === e.subject && x.at.slice(0, 10) === at.slice(0, 10));
-      if (duplicate) return job;
-      pushEvent(job, { at, kind: e.kind, text: e.text.trim(), by, from: e.from, subject: e.subject });
-      const patch = eventPatch(e, job);
+      if (job.events?.some((x) => isRepeated(x, e, at))) return job;
+      const overtaken = isOvertaken(e, job, at);
+      pushEvent(job, { at, kind: e.kind, text: e.text.trim(), by, from: e.from, subject: e.subject, ...(e.date && { date: e.date }), ...(e.time && { time: e.time }) });
+      const patch = overtaken ? {} : eventPatch(e, job);
       // The person who wrote is the one to answer: remembered unless a contact is already there.
       if (!job.contact && (e.kind === "reply" || e.kind === "interview_invite" || e.kind === "task" || e.kind === "offer")) patch.contact = contactFrom(e.from);
       if (patch.status === undefined) delete patch.status;
       // The event itself tells the story; no separate "status changed" entry.
-      applyPatch(job, patch, new Date().toISOString(), by, false);
+      const now = new Date().toISOString();
+      applyPatch(job, patch, now, by, false, at < now ? at : now);
+      const step = overtaken ? undefined : eventStep(e);
+      if (step) addStep(job, step, now.slice(0, 10), true);
+      if (e.kind === "rejection" && !overtaken) delete job.moreSteps;
       return job;
     });
     if (checkedUntil) db.mailCheckedAt = new Date(checkedUntil).toISOString();

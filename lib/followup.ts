@@ -1,3 +1,4 @@
+import { allSteps } from "./steps";
 import type { Job } from "./types";
 
 /** Days without an answer after which a reminder is due (again). */
@@ -24,14 +25,15 @@ const CONTACT_KINDS = new Set(["sent", "follow_up", "reply", "interview_invite",
 const COMPANY_KINDS = new Set(["reply", "interview_invite", "task"]);
 
 /** Whether the user should send a reminder about an application still waiting for an answer. */
-export function followUpState(job: Pick<Job, "status" | "statusChangedAt" | "appliedAt" | "events" | "nextStep">, now = Date.now()): FollowUpState | undefined {
+export function followUpState(job: Pick<Job, "status" | "statusChangedAt" | "appliedAt" | "events" | "nextStep" | "moreSteps">, now = Date.now()): FollowUpState | undefined {
   if (job.status !== "applied" && job.status !== "interview") return undefined;
   const contacts = (job.events ?? []).filter((e) => CONTACT_KINDS.has(e.kind));
   const today = new Date(now).toISOString().slice(0, 10);
   // A step whose day has passed (the interview took place) no longer holds the reminder back.
-  const past = job.nextStep?.date && job.nextStep.date < today ? job.nextStep.date : undefined;
+  const steps = allSteps(job);
+  const past = steps.findLast((s) => s.date && s.date < today)?.date;
   // Without a date a step ("czekam na odpowiedź") holds back only the question about an interview not yet arranged.
-  const planned = !!job.nextStep && !past && (!!job.nextStep.date || job.status === "interview");
+  const planned = steps.some((s) => (s.date ? s.date >= today : job.status === "interview" && !past));
   const times = [job.statusChangedAt, job.appliedAt && `${job.appliedAt}T00:00:00Z`, past && `${past}T00:00:00Z`, ...contacts.map((e) => e.at)]
     .filter((t): t is string => !!t)
     .map((t) => Date.parse(t))
@@ -98,7 +100,7 @@ export function followUpDraft(
       : {
           language,
           subject: `Rozmowa na stanowisko ${job.title}: kolejne kroki`,
-          body: ["Dzień dobry,", "", `jeszcze raz dziękuję za rozmowę o stanowisku ${job.title} w ${job.company}. Rola nadal bardzo mnie interesuje. Czy mogę prosić o informację, jakie są kolejne kroki i kiedy można spodziewać się decyzji?`, "", "Jeśli potrzebują Państwo ode mnie czegoś jeszcze, chętnie to prześlę.", "", "Pozdrawiam serdecznie,", opts.name ?? "[Imię i nazwisko]"].join("\n"),
+          body: ["Dzień dobry,", "", `jeszcze raz dziękuję za rozmowę o stanowisku ${job.title} w firmie ${job.company}. Rola nadal bardzo mnie interesuje. Czy mogę prosić o informację, jakie są kolejne kroki i kiedy można spodziewać się decyzji?`, "", "Jeśli potrzebują Państwo ode mnie czegoś jeszcze, chętnie to prześlę.", "", "Pozdrawiam serdecznie,", opts.name ?? "[Imię i nazwisko]"].join("\n"),
         };
   }
   if (language === "en") {
@@ -124,7 +126,7 @@ export function followUpDraft(
       body: [...lines, "", "Best regards,", opts.name ?? "[Your name]"].join("\n"),
     };
   }
-  const fit = skills.length ? ` Moje doświadczenie z ${skills.join(" i ")} dobrze odpowiada Państwa wymaganiom, chętnie opowiem o nim więcej.` : "";
+  const fit = skills.length ? ` Moje doświadczenie (${skills.join(", ")}) dobrze odpowiada Państwa wymaganiom, chętnie opowiem o nim więcej.` : "";
   const lines = second
     ? [
         "Dzień dobry,",
@@ -136,7 +138,7 @@ export function followUpDraft(
     : [
         "Dzień dobry,",
         "",
-        `piszę w sprawie mojej aplikacji na stanowisko ${job.title} w ${job.company}, przesłanej ${plDate(sentOn)}. Czy mogę prosić o informację, na jakim etapie jest rekrutacja i czy potrzebują Państwo ode mnie dodatkowych informacji?${fit}`,
+        `piszę w sprawie mojej aplikacji na stanowisko ${job.title} w firmie ${job.company}, przesłanej ${plDate(sentOn)}. Czy mogę prosić o informację, na jakim etapie jest rekrutacja i czy potrzebują Państwo ode mnie dodatkowych informacji?${fit}`,
         "",
         "Z góry dziękuję za odpowiedź.",
       ];

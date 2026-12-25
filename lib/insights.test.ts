@@ -102,6 +102,7 @@ describe("computeFunnel", () => {
     ]);
     expect(f.responseRate).toBe(0.8);
     expect(f.interviewRate).toBe(0.4);
+    expect(f.rejected).toBe(1);
   });
 
   it("measures waiting and silence", () => {

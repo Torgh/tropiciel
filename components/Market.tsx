@@ -117,7 +117,7 @@ export function Market() {
             {data.funnel.channels.length > 0 && (
               <section className="panel">
                 <h2>Kanały aplikacji</h2>
-                <p className="hint">Którą drogą dostajesz odpowiedzi. Przy kilku aplikacjach to jeszcze przypadek, nie reguła.</p>
+                <p className="hint">Którą drogą dochodzisz do rozmów. Przy kilku aplikacjach to jeszcze przypadek, nie reguła.</p>
                 <div className="table-wrap">
                   <table className="viz-table">
                     <thead>
@@ -125,7 +125,7 @@ export function Market() {
                         <th>Kanał</th>
                         <th>Wysłane</th>
                         <th>Odpowiedzi</th>
-                        <th>Odsetek</th>
+                        <th>Odsetek rozmów</th>
                         <th>Rozmowy</th>
                       </tr>
                     </thead>
@@ -135,7 +135,7 @@ export function Market() {
                           <td>{c.channel === "unknown" ? "Nie podano" : CHANNEL_LABEL[c.channel]}</td>
                           <td>{c.applied}</td>
                           <td>{c.answered}</td>
-                          <td>{pct(c.answered / c.applied)}</td>
+                          <td>{pct(c.interviews / c.applied)}</td>
                           <td>{c.interviews}</td>
                         </tr>
                       ))}
@@ -148,7 +148,7 @@ export function Market() {
             {data.funnel.cvs.length > 1 && (
               <section className="panel">
                 <h2>Wersje CV</h2>
-                <p className="hint">Które CV częściej dostaje odpowiedź. Poniżej kilkunastu aplikacji na wersję to jeszcze przypadek.</p>
+                <p className="hint">Które CV częściej prowadzi do rozmowy. Poniżej kilkunastu aplikacji na wersję to jeszcze przypadek.</p>
                 <div className="table-wrap">
                   <table className="viz-table">
                     <thead>
@@ -156,7 +156,7 @@ export function Market() {
                         <th>Wersja</th>
                         <th>Wysłane</th>
                         <th>Odpowiedzi</th>
-                        <th>Odsetek</th>
+                        <th>Odsetek rozmów</th>
                         <th>Rozmowy</th>
                       </tr>
                     </thead>
@@ -166,7 +166,7 @@ export function Market() {
                           <td>{c.variant}</td>
                           <td>{c.applied}</td>
                           <td>{c.answered}</td>
-                          <td>{pct(c.answered / c.applied)}</td>
+                          <td>{pct(c.interviews / c.applied)}</td>
                           <td>{c.interviews}</td>
                         </tr>
                       ))}
@@ -380,7 +380,8 @@ function FunnelSection({ funnel }: { funnel: Funnel }) {
       <h2>Twój lejek</h2>
       <p className="hint">
         {applied
-          ? `Odpowiedź na ${pct(funnel.responseRate ?? 0)} aplikacji, rozmowa po ${pct(funnel.interviewRate ?? 0)}` +
+          ? `Rozmowa po ${pct(funnel.interviewRate ?? 0)} aplikacji, jakakolwiek odpowiedź po ${pct(funnel.responseRate ?? 0)}` +
+            (funnel.rejected ? ` (odmowy bez rozmowy: ${funnel.rejected})` : "") +
             (funnel.medianDaysToAnswer != null ? `, firmy odpisują zwykle po ${funnel.medianDaysToAnswer} dniach` : "") +
             (funnel.noAnswer ? ` · ${funnel.noAnswer} bez odpowiedzi od ponad 14 dni` : "") +
             "."

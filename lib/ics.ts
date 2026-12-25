@@ -1,3 +1,4 @@
+import { allSteps } from "./steps";
 import type { Job } from "./types";
 
 const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/([;,])/g, "\\$1").replace(/\r?\n/g, "\\n");
@@ -25,8 +26,8 @@ function foldLine(line: string): string {
  * The next step as a calendar event: an hour long at its time (local, whatever the calendar's zone), or all day.
  * undefined when it has no date.
  */
-export function nextStepIcs(job: Pick<Job, "id" | "title" | "company" | "nextStep" | "contact" | "url">, now = Date.now()): string | undefined {
-  const step = job.nextStep;
+export function nextStepIcs(job: Pick<Job, "id" | "title" | "company" | "nextStep" | "moreSteps" | "contact" | "url">, now = Date.now(), index = 0): string | undefined {
+  const step = allSteps(job)[index];
   if (!step?.date || !/^\d{4}-\d{2}-\d{2}$/.test(step.date)) return undefined;
   // Calendar arithmetic in UTC only to roll over midnight; the values are written without a zone.
   const at = new Date(`${step.date}T${step.time ?? "00:00"}:00Z`);
@@ -42,7 +43,7 @@ export function nextStepIcs(job: Pick<Job, "id" | "title" | "company" | "nextSte
       "VERSION:2.0",
       "PRODID:-//Tropiciel//PL",
       "BEGIN:VEVENT",
-      `UID:${job.id}-${step.date}@tropiciel`,
+      `UID:${job.id}-${step.date}${index ? `-${index}` : ""}@tropiciel`,
       `DTSTAMP:${stamp(new Date(now))}Z`,
       ...when,
       `SUMMARY:${esc(`${step.text} (${job.company})`)}`,

@@ -117,6 +117,8 @@ of a saved .eml; then do not pass checked_until, the mailbox was not checked):
   user can find it; time (HH:MM) only when the message gives the hour. The sender of a personal message becomes the card's
   contact by itself. The board then moves the card (invite → Rozmowy, rejection → Zamknięte, offer → Oferta).
 - Only messages clearly about one of the user's applications; when unsure which offer it is, ask. Never invent dates.
+  A new interview date replaces the planned interview (it was moved); when one message names two rounds, add the second with update_job
+  add_step. An old message found after a rejection only goes to the history.
 - Always pass checked_until (now) when you went through the mailbox, even if nothing was found.
 - Report the findings briefly; suggest replies (e.g. confirming an interview slot) but do not send e-mails yourself.
 
@@ -278,7 +280,7 @@ function funnelText(): string {
   const pc = (v?: number) => (v == null ? "–" : `${Math.round(v * 100)}%`);
   return [
     `\nLejek użytkownika: ${f.stages.map((s) => `${s.label} ${s.count}`).join(" → ")}`,
-    `Odpowiedzi: ${pc(f.responseRate)} · rozmowy: ${pc(f.interviewRate)}${f.medianDaysToAnswer != null ? ` · mediana czasu do odpowiedzi ${f.medianDaysToAnswer} d` : ""} · bez odpowiedzi > 14 dni: ${f.noAnswer}`,
+    `Rozmowy: ${pc(f.interviewRate)} · jakakolwiek odpowiedź: ${pc(f.responseRate)}${f.rejected ? ` (odmowy bez rozmowy: ${f.rejected})` : ""}${f.medianDaysToAnswer != null ? ` · mediana czasu do odpowiedzi ${f.medianDaysToAnswer} d` : ""} · bez odpowiedzi > 14 dni: ${f.noAnswer}`,
     `Wysłane tygodniowo (8 tyg.): ${f.weekly.map((w) => w.applied).join(", ")}`,
     f.channels.length ? `Kanały (wysłane / odpowiedzi / rozmowy): ${f.channels.map((c) => `${c.channel === "unknown" ? "nie podano" : CHANNEL_LABEL[c.channel]} ${c.applied} / ${c.answered} / ${c.interviews}`).join(", ")}` : "",
     f.cvs.length > 1 ? `Wersje CV (wysłane / odpowiedzi / rozmowy): ${f.cvs.map((c) => `${c.variant} ${c.applied} / ${c.answered} / ${c.interviews}`).join(", ")}` : "",
@@ -378,6 +380,7 @@ function jobDetails(j: Job, company?: CompanyInfo): string {
       : "Ocena: brak",
     j.notes ? `Notatki: ${j.notes}` : "",
     j.nextStep ? `Następny krok: ${j.nextStep.text}${j.nextStep.date ? ` (${j.nextStep.date}${j.nextStep.time ? ` ${j.nextStep.time}` : ""})` : ""}` : "",
+    j.moreSteps?.length ? `Kolejne terminy: ${j.moreSteps.map((s) => `${s.text}${s.date ? ` (${s.date}${s.time ? ` ${s.time}` : ""})` : ""}`).join("; ")}` : "",
     j.contact ? `Kontakt: ${[j.contact.name, j.contact.role, j.contact.email, j.contact.phone, j.contact.linkedin].filter(Boolean).join(", ")}` : "",
     j.appliedAt ? `Wysłano: ${j.appliedAt}${j.channel ? ` (${CHANNEL_LABEL[j.channel]})` : ""}` : "",
     j.previousId ? `Wcześniejsza aplikacja na tę rolę: ${j.previousId}` : "",
@@ -1196,7 +1199,11 @@ server.registerTool(
         .object({ text: z.string(), date: z.string().optional().describe("YYYY-MM-DD"), time: z.string().optional().describe("HH:MM") })
         .nullable()
         .optional()
-        .describe("null clears it."),
+        .describe("Replaces the nearest step (a later one planned beside it stays); null clears it."),
+      add_step: z
+        .object({ text: z.string(), date: z.string().describe("YYYY-MM-DD"), time: z.string().optional().describe("HH:MM"), kind: z.enum(["interview", "task"]).optional() })
+        .optional()
+        .describe("One more date beside those planned: a second interview, a task due after the interview."),
       applied_at: z.string().optional().describe("YYYY-MM-DD, when the application was sent."),
       offered: z
         .object({ monthly: z.number().positive().describe("Monthly PLN: B2B net (hourly × 168) or UoP gross."), contract: z.enum(["b2b", "uop"]) })
@@ -1215,6 +1222,7 @@ server.registerTool(
     notes?: string;
     starred?: boolean;
     next_step?: { text: string; date?: string; time?: string } | null;
+    add_step?: { text: string; date: string; time?: string; kind?: "interview" | "task" };
     applied_at?: string;
     offered?: Job["offered"] | null;
   }) => {
@@ -1227,6 +1235,7 @@ server.registerTool(
       notes: a.notes,
       starred: a.starred,
       nextStep: a.next_step,
+      addStep: a.add_step,
       appliedAt: a.applied_at,
       offered: a.offered,
     });
