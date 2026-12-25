@@ -13,7 +13,8 @@ import type { BoardData } from "@/lib/view";
 import { api, type JobUpdate } from "./api";
 import { DemoBanner } from "./DemoData";
 import type { AppTab } from "./Nav";
-import { CopyPrompt, Icon, ScoreRing, type IconName } from "./ui";
+import { TailorButton } from "./Tailor";
+import { Icon, ScoreRing, type IconName } from "./ui";
 
 const TODO_LOOK: Record<Todo["kind"], { icon: IconName; tone: string; action: string }> = {
   next_step: { icon: "calendar", tone: "info", action: "Otwórz" },
@@ -251,10 +252,7 @@ function SendQueue({ queue, jobs, onOpen, onUpdate }: { queue: QueueItem[]; jobs
           Wyślij dziś
         </h2>
         {waiting.length > 0 && (
-          <CopyPrompt
-            label={waiting.length === 1 ? "Kopiuj prośbę o pakiet" : `Kopiuj prośbę o pakiety (${waiting.length})`}
-            text={`przygotuj pakiety aplikacyjne w Tropicielu do ofert: ${waiting.map((q) => q.jobId).join(", ")}`}
-          />
+          <TailorButton jobs={waiting.map((q) => jobs.get(q.jobId)!)} label={waiting.length === 1 ? "Dopasuj CV" : `Dopasuj CV do wszystkich (${waiting.length})`} />
         )}
       </div>
       {queue.map((q) => {

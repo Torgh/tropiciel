@@ -8,7 +8,7 @@ import { DOC_KINDS, DOC_LABEL, EVENT_ICON, EVENT_LABEL, type DocKind, type Event
 import { api } from "./api";
 import { CvCheckBox } from "./CvCheckBox";
 import { Markdown } from "./Markdown";
-import { CopyPrompt } from "./ui";
+import { TailorButton } from "./Tailor";
 
 const MANUAL_KINDS: Exclude<EventKind, "status">[] = ["note", "follow_up", "reply", "interview_invite", "task", "rejection", "offer"];
 
@@ -116,7 +116,7 @@ export function Documents({ job, skills, onChanged }: { job: Job; skills?: Skill
   const viewSent = showSent && differs;
   const doc = viewSent ? sentDoc : job.documents?.[tab];
   const query = `id=${job.id}&doc=${tab}${viewSent ? "&sent=1" : ""}`;
-  const preparing = job.status === "interesting" || job.status === "applying";
+  const preparing = job.status === "new" || job.status === "interesting" || job.status === "applying";
 
   if (!available.length) {
     return (
@@ -126,7 +126,7 @@ export function Documents({ job, skills, onChanged }: { job: Job; skills?: Skill
           {preparing ? (
             <>
               Claude przygotuje w jednym kroku CV, list, odpowiedzi do formularza i wiadomość do rekrutera dopasowane do tej oferty (PDF i DOCX), a także powie, czego w CV brakuje.{" "}
-              <CopyPrompt text={`przygotuj pakiet aplikacyjny do oferty ${job.id} w Tropicielu`} />
+              <TailorButton jobs={[job]} />
             </>
           ) : interview ? (
             <PrepHint id={job.id} />

@@ -11,6 +11,7 @@ import { api, saveOnboarding, useBoard } from "./api";
 import { Inbox } from "./Inbox";
 import { TopNav, type AppTab } from "./Nav";
 import { Pipeline } from "./Pipeline";
+import { TailorProvider } from "./Tailor";
 import { Today, todayCount } from "./Today";
 import { Icon } from "./ui";
 
@@ -102,6 +103,7 @@ export function App() {
   };
 
   return (
+    <TailorProvider onDone={load}>
     <div className="app">
       <TopNav
         active={view}
@@ -201,6 +203,7 @@ export function App() {
         </div>
       )}
     </div>
+    </TailorProvider>
   );
 }
 
