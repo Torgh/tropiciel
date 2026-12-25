@@ -1,6 +1,7 @@
 import { careersApi, filterReason, fold, jobKey, NEARBY, reasonGroup, stackMatch, TITLE_MISMATCH } from "../jobs";
 import { FALLBACK_RATES, normalizeSalary } from "../salary";
 import { SCANNABLE, type Db, type Job, type JobInput, type Profile, type ScanRecord, type ScanSourceResult, type SkippedOffer, type SourceId } from "../types";
+import { checkOffers } from "./alive";
 import { fetchJson } from "./http";
 import { isSearchLink, SOURCE_IMPL } from "./sources";
 import { newId, readDb, readProfile, readSkipped, updateDb, writeSkipped } from "./store";
@@ -217,6 +218,21 @@ export async function restoreSkipped(keys: string[]): Promise<Job[]> {
   });
 }
 
+const MAX_DATED = 40;
+
+/** Bulldogjob's list has no dates, its offer pages do: without them a new offer cannot be told from an old one. */
+async function withDates(added: Job[]): Promise<Job[]> {
+  const ids = added.filter((j) => !j.publishedAt && j.source === "bulldogjob").slice(0, MAX_DATED).map((j) => j.id);
+  if (!ids.length) return added;
+  try {
+    await checkOffers(ids);
+  } catch {
+    return added; // The offers are saved; the morning check asks again.
+  }
+  const { jobs } = readDb();
+  return added.map((j) => jobs[j.id] ?? j);
+}
+
 /** Searches every enabled portal for every keyword, then adds what is new since that search last succeeded. */
 export async function scan(opts: ScanOptions = {}): Promise<ScanResult> {
   const profile = readProfile();
@@ -251,7 +267,7 @@ export async function scan(opts: ScanOptions = {}): Promise<ScanResult> {
     }),
   );
 
-  return updateDb((db) => {
+  const result = await updateDb((db) => {
     const results: ScanSourceResult[] = [];
     const newJobs: Job[] = [];
     const skipped: IngestResult["skipped"] = [];
@@ -279,6 +295,7 @@ export async function scan(opts: ScanOptions = {}): Promise<ScanResult> {
     db.scans = [...db.scans, record].slice(-50);
     return { ...record, newJobs, skipped: new Set(skipped.map((s) => jobKey(s.title, s.company))).size, reasons };
   });
+  return { ...result, newJobs: await withDates(result.newJobs) };
 }
 
 export async function addJobs(inputs: JobInput[], opts: { force?: boolean } = {}): Promise<IngestResult> {

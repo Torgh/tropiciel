@@ -626,6 +626,14 @@ interface HimalayasJob {
 
 const HIMALAYAS_PERIOD: Record<string, Period> = { hourly: "hour", daily: "day", monthly: "month", annual: "year", yearly: "year" };
 
+/** A worldwide offer can list over 200 countries: Poland first, the rest as a number. */
+function placesText(places: string[] | undefined): string {
+  if (!places?.length) return "Zdalnie (cały świat)";
+  if (places.length <= 3) return places.join(", ");
+  const main = places.find((p) => /poland|polska/i.test(p)) ?? places.find((p) => openToPoland([p])) ?? places[0];
+  return `${main} (i ${places.length - 1} innych lokalizacji)`;
+}
+
 export function mapHimalayas(j: HimalayasJob): JobInput {
   const period = HIMALAYAS_PERIOD[(j.salaryPeriod ?? "annual").toLowerCase()] ?? "year";
   return {
@@ -635,7 +643,7 @@ export function mapHimalayas(j: HimalayasJob): JobInput {
     externalId: j.guid,
     source: "himalayas",
     logo: j.companyLogo,
-    location: j.locationRestrictions?.length ? j.locationRestrictions.join(", ") : "Zdalnie (cały świat)",
+    location: placesText(j.locationRestrictions),
     workMode: "remote",
     seniority: seniorityFrom(j.seniority?.join(" ") ?? j.title),
     salaries: j.minSalary || j.maxSalary ? [{ min: j.minSalary ?? undefined, max: j.maxSalary ?? undefined, currency: j.currency ?? "USD", period, contract: "b2b" }] : [],

@@ -188,5 +188,7 @@ describe("new sources", () => {
     const h = mapHimalayas({ title: "Team Lead Kotlin", companyName: "JetBrains", guid: "https://himalayas.app/j/1", minSalary: 90000, maxSalary: 120000, salaryPeriod: "annual", currency: "EUR", locationRestrictions: ["Poland"], pubDate: 1794236924 });
     expect(h.salaries?.[0]).toMatchObject({ min: 90000, max: 120000, period: "year", currency: "EUR" });
     expect(h.location).toBe("Poland");
+    const wide = mapHimalayas({ title: "Team Lead", companyName: "Acme", guid: "https://himalayas.app/j/2", locationRestrictions: ["Albania", "Germany", "Poland", "Spain", "Sweden"] });
+    expect(wide.location).toBe("Poland (i 4 innych lokalizacji)");
   });
 });
