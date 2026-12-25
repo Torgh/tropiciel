@@ -410,7 +410,7 @@ export function sendQueue(jobs: Job[], now = Date.now(), limit = QUEUE_SIZE): Qu
       const there = sameCompany(jobs, job, now)[0];
       if (there) {
         points -= 10;
-        why.push("masz już aplikację w tej firmie");
+        why.push(there.status === "closed" ? "ta firma niedawno odmówiła" : "masz już aplikację w tej firmie");
       }
       if (job.fit) why.push(`ocena ${job.fit.score}`);
       return { job, points, ready, why, left };
