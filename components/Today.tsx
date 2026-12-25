@@ -121,13 +121,16 @@ export function Today({
     });
   }
   if (fresh.length) {
+    const ready = fresh.filter((j) => j.documents?.cv).length;
     const good = fresh.filter((j) => (j.fit?.score ?? 0) >= 65).length;
     tasks.push({
       key: "inbox",
       icon: "sparkle",
       tone: "good",
       title: `Zdecyduj o ${fresh.length} ${fresh.length === 1 ? "nowej ofercie" : "nowych ofertach"}`,
-      sub: unrated
+      sub: ready
+          ? `${ready} z gotowym CV${unrated ? `, ${unrated} bez oceny` : ""}`
+          : unrated
         ? `${unrated} bez oceny – napisz w Claude „oceń nowe oferty w Tropicielu”`
         : good
           ? `${good} z oceną 65+`
@@ -310,6 +313,7 @@ function OfferCard({ job, pay, onOpen, onUpdate }: { job: Job; pay: B2bSettings;
         )}
         {sal && <div className="offer-gross">{formatSalary({ ...sal, monthlyPln: undefined })}</div>}
       </div>
+      {job.documents?.cv && <span className="ready-tag">CV gotowe do przejrzenia</span>}
       <p className="offer-why">{job.fit ? job.fit.summary : techMatch(job) != null ? `Jeszcze bez oceny · ${techMatch(job)}% technologii z Twojego CV.` : "Jeszcze bez oceny."}</p>
       {job.skills.length > 0 && (
         <div className="chips">

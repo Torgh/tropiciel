@@ -168,6 +168,7 @@ export function Inbox({ jobs, skills, cvHash, companies, pay, onUpdate, onReload
                   <span>{j.company}</span>
                   {(j.workMode || j.location) && <span className="muted">· {j.workMode === "remote" ? WORK_MODE_LABEL.remote : (j.location ?? WORK_MODE_LABEL[j.workMode!])}</span>}
                 </div>
+                {j.documents?.cv && <span className="ready-tag">CV gotowe</span>}
                 <div className="row-meta">
                   <span className="row-salary">
                     {j.salaries[0] ? formatSalary({ ...j.salaries[0], monthlyPln: undefined }) : "—"}

@@ -1,4 +1,4 @@
-import { parseMarkdown, type Inline } from "@/lib/markdown";
+import { isConsent, parseMarkdown, type Inline } from "@/lib/markdown";
 
 function Runs({ content }: { content: Inline[] }) {
   return (
@@ -29,7 +29,7 @@ export function Markdown({ source, className }: { source: string; className?: st
         }
         if (b.type === "paragraph")
           return (
-            <p key={k}>
+            <p key={k} className={isConsent(b.content) ? "consent" : undefined}>
               <Runs content={b.content} />
             </p>
           );

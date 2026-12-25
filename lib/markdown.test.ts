@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { markdownToText, parseInline, parseMarkdown } from "./markdown";
+import { isConsent, markdownToText, parseInline, parseMarkdown } from "./markdown";
 
 describe("markdown", () => {
   it("parses the CV subset", () => {
@@ -18,5 +18,11 @@ describe("markdown", () => {
   it("handles italics and plain text export", () => {
     expect(parseInline("a *b* _c_ d")).toEqual([{ text: "a " }, { text: "b", italic: true }, { text: " " }, { text: "c", italic: true }, { text: " d" }]);
     expect(markdownToText("## Umiejętności\n- Java\n- [Blog](https://x.dev)")).toBe("UMIEJĘTNOŚCI\n\n• Java\n• Blog (https://x.dev)");
+  });
+
+  it("knows the data processing consent, which is printed small", () => {
+    expect(isConsent(parseInline("Wyrażam zgodę na przetwarzanie danych (RODO)."))).toBe(true);
+    expect(isConsent(parseInline("I hereby consent to the processing of my personal data (GDPR)."))).toBe(true);
+    expect(isConsent(parseInline("Kierownik zespołu, wdrożenie RODO i zgodność systemów z GDPR"))).toBe(false);
   });
 });

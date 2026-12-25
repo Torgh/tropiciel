@@ -194,6 +194,7 @@ export function JobDetail({ job, mode, skills, cvHash, companies, pay, onUpdate,
           <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? "active" : ""} onClick={() => setTab(t.id)}>
             {t.label}
             {t.id === "company" && !company && <span className="dot" title="Firma jeszcze nie sprawdzona" />}
+            {t.id === "app" && mode === "inbox" && job.documents?.cv && <span className="ready-tag">CV gotowe</span>}
             {t.id === "app" && followDue && <span className="dot warn" title="Czas na follow-up" />}
           </button>
         ))}
