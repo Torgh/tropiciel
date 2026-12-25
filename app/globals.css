@@ -1808,6 +1808,13 @@ a.rating:hover {
 .stale.ghost {
   color: var(--partial);
 }
+.add-offer {
+  display: grid;
+  gap: 10px;
+  width: min(640px, calc(100% - 32px));
+  margin: 12px auto 0;
+  flex-shrink: 0;
+}
 .stale-box {
   margin-top: 14px;
   padding: 10px 14px;

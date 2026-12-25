@@ -114,7 +114,7 @@ Skan bez Claude'a: przycisk **Skanuj** w nagłówku albo `bun run scan`.
 ### Automatycznie (Windows)
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\windows\install.ps1            # skan codziennie o 7:30, tablica po zalogowaniu
+powershell -ExecutionPolicy Bypass -File scripts\windows\install.ps1            # skan o 7:30, 12:30 i 16:30, tablica po zalogowaniu (inne godziny: -At 07:30,18:00)
 powershell -ExecutionPolicy Bypass -File scripts\windows\install.ps1 -Remove    # wyłączenie
 ```
 

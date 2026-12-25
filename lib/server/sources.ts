@@ -341,7 +341,14 @@ const HOST_SOURCE: [RegExp, SourceId][] = [
   [/(^|\.)bulldogjob\.pl$/i, "bulldogjob"],
   [/(^|\.)remotive\.com$/i, "remotive"],
   [/(^|\.)himalayas\.app$/i, "himalayas"],
+  [/(^|\.)linkedin\.com$/i, "linkedin"],
+  [/(^|\.)pracuj\.pl$/i, "pracuj"],
+  [/(^|\.)theprotocol\.it$/i, "protocol"],
+  [/(^|\.)olx\.pl$/i, "olx"],
 ];
+
+/** The portal a link belongs to. */
+export const sourceOf = (url: string): SourceId => HOST_SOURCE.find(([re]) => re.test(new URL(url).hostname))?.[1] ?? "other";
 
 interface LdPlace {
   address?: { addressLocality?: string } | string;
@@ -428,7 +435,7 @@ export async function offerFromLink(raw: string): Promise<LinkResult> {
     if (/(^|\.)linkedin\.com$/i.test(u.hostname)) return fail("w linku nie ma numeru oferty (otwórz ofertę i skopiuj jej link)");
     if (BLOCKED_HOSTS.test(u.hostname)) return fail("ten portal blokuje automatyczne pobieranie – wyślij zrzut ekranu oferty");
     u.hash = "";
-    const source = HOST_SOURCE.find(([re]) => re.test(u.hostname))?.[1] ?? "other";
+    const source = sourceOf(u.href);
     const posting = ldPosting(await fetchText(u.href));
     const job = posting && offerFromLd(posting, u.href, source);
     return job ? { ok: true, job } : fail("strona nie podaje danych oferty – wyślij zrzut ekranu");

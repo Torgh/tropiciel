@@ -3,8 +3,14 @@ import { SOURCE_LABEL, type Job, type MorningRecord, type ScanRecord } from "./t
 
 const GOOD = 70;
 
-/** The morning in a few lines, for the Windows notification; undefined when there is nothing to say. */
-export function digest(jobs: Job[], todos: Todo[], added: number, errors: string[], now = Date.now()): { title: string; lines: string[] } | undefined {
+/** The first line of a fresh good offer: "82 · Java Developer, Acme". */
+const hotLine = (j: Job) => `${j.fit ? `${j.fit.score} · ` : ""}${j.title}, ${j.company}`;
+
+/**
+ * The morning in a few lines, for the Windows notification; undefined when there is nothing to say. A `later` run of the
+ * same day speaks up only about new good offers (`hot`).
+ */
+export function digest(jobs: Job[], todos: Todo[], added: number, errors: string[], now = Date.now(), run: { hot?: Job[]; later?: boolean } = {}): { title: string; lines: string[] } | undefined {
   const real = jobs.filter((j) => !j.demo);
   const fresh = real.filter((j) => j.status === "new");
   const good = fresh.filter((j) => (j.fit?.score ?? 0) >= GOOD).length;
@@ -18,7 +24,12 @@ export function digest(jobs: Job[], todos: Todo[], added: number, errors: string
     dated && `Zaplanowane na dziś: ${dated}`,
     errors.length && `Problem: ${errors[0]}`,
   ].filter((l): l is string => !!l);
-  if (!lines.length) return undefined;
+  const hot = run.hot ?? [];
+  if (hot.length) {
+    const title = hot.length === 1 ? "Tropiciel: świeża dobra oferta" : `Tropiciel: świeże dobre oferty: ${hot.length}`;
+    return { title, lines: [...hot.slice(0, 2).map(hotLine), ...(run.later ? [] : lines)].slice(0, 4) };
+  }
+  if (run.later || !lines.length) return undefined;
   return { title: good ? `Tropiciel: oferty z oceną ${GOOD}+: ${good}` : "Tropiciel: plan na dziś", lines: lines.slice(0, 3) };
 }
 

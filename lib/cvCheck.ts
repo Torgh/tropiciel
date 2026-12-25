@@ -63,6 +63,10 @@ function measure(md: string, size: typeof NORMAL): number {
   return height / size.page;
 }
 
+/** How many "[do uzupełnienia]" the documents to be sent still have. */
+export const blanksIn = (job: Pick<Job, "documents">) =>
+  (["cv", "letter", "answers", "message"] as const).reduce((n, k) => n + (job.documents?.[k]?.markdown.match(BLANK)?.length ?? 0), 0);
+
 export const BLANK = /\[(?:do uzupełnienia|to be (?:completed|filled in)|imię i nazwisko|your name)[^\]]*\]/gi;
 
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;

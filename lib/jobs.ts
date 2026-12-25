@@ -342,6 +342,32 @@ export interface QueueItem {
   why: string[];
 }
 
+const REJECTED_DAYS = 180;
+
+/** Other applications to the same company: in progress first, then rejections of the last half a year. */
+export function sameCompany(jobs: Job[], job: Pick<Job, "id" | "company" | "demo">, now = Date.now()): Job[] {
+  const key = companyKey(job.company);
+  if (!key) return [];
+  const active = (j: Job) => j.status === "applied" || j.status === "interview" || j.status === "offer";
+  const rejected = (j: Job) => j.status === "closed" && j.closedReason === "rejected" && now - Date.parse(j.statusChangedAt) < REJECTED_DAYS * 86_400_000;
+  return jobs
+    .filter((j) => j.id !== job.id && !!j.demo === !!job.demo && (active(j) || rejected(j)) && companyKey(j.company) === key)
+    .sort((a, b) => Number(active(b)) - Number(active(a)) || b.statusChangedAt.localeCompare(a.statusChangedAt));
+}
+
+const HOT_DAYS = 2;
+const HOT_SCORE = 75;
+const HOT_STACK = 80;
+
+/** New, just published and a good match: worth an application the same day. The best first. */
+export function hotOffers(jobs: Job[], now = Date.now()): Job[] {
+  const since = now - HOT_DAYS * 86_400_000;
+  return jobs
+    .filter((j) => !j.demo && j.status === "new" && Date.parse(j.firstPublishedAt ?? j.publishedAt ?? "") >= since)
+    .filter((j) => (j.fit ? j.fit.score >= HOT_SCORE : (techMatch(j) ?? 0) >= HOT_STACK))
+    .sort(compareJobs);
+}
+
 /** How many applications the board proposes for one day. */
 export const QUEUE_SIZE = 5;
 
@@ -365,9 +391,19 @@ export function sendQueue(jobs: Job[], now = Date.now(), limit = QUEUE_SIZE): Qu
       }
       if (job.status === "applying") points += 15;
       if (job.starred) points += 10;
+      const stale = staleness(job, now);
       if (age <= 3) {
         points += 10;
         why.push("świeża oferta");
+      } else if (stale) {
+        // Listed for months: probably nobody is hiring, so a fresh offer goes first.
+        points -= stale.level === "ghost" ? 40 : 15;
+        why.push(`wystawiana od ${stale.days} dni`);
+      }
+      const there = sameCompany(jobs, job, now)[0];
+      if (there) {
+        points -= 10;
+        why.push(there.status === "closed" ? "ta firma niedawno odmówiła" : "masz już aplikację w tej firmie");
       }
       if (job.fit) why.push(`ocena ${job.fit.score}`);
       return { job, points, ready, why, left };
