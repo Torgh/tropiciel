@@ -27,6 +27,12 @@ describe("jobKey", () => {
     expect(jobKey("Senior Java Developer", "Allegro")).not.toBe(jobKey("Java Developer", "Allegro"));
   });
 
+  it("leaves out a city at the end of the title, and nothing else", () => {
+    const key = jobKey("Java Developer", "Acme");
+    for (const t of ["Java Developer - Wrocław", "Java Developer (Kraków, hybrydowo)", "Java Developer | Warsaw", "Java Developer, Gdańsk/Gdynia"]) expect(jobKey(t, "Acme"), t).toBe(key);
+    for (const t of ["Java Developer - Kafka", "Java Developer (AWS)", "Java Developer, Platform Team"]) expect(jobKey(t, "Acme"), t).not.toBe(key);
+  });
+
   it("reads the level wherever the title has it", () => {
     const key = jobKey("Senior Java Developer", "Acme");
     for (const t of ["Java Developer (Senior)", "Sr. Java Developer", "Starszy Java Developer"]) expect(jobKey(t, "Acme")).toBe(key);
