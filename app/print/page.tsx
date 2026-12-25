@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Markdown } from "@/components/Markdown";
+import { isCompact } from "@/lib/cvCheck";
 import { docTitle } from "@/lib/docName";
 import { readDb } from "@/lib/server/store";
 import { DOC_KINDS, type DocKind } from "@/lib/types";
@@ -23,11 +24,11 @@ export async function generateMetadata({ searchParams }: { searchParams: Search 
 /** A4 view of a tailored CV / cover letter / interview preparation: print it or save it as PDF from the browser. */
 export default async function PrintPage({ searchParams }: { searchParams: Search }) {
   const { id, doc, sent } = await searchParams;
-  const { job, md } = load(id, doc, sent);
+  const { job, kind, md } = load(id, doc, sent);
   return (
     <div className="print-page">
       <PrintBar back={job ? `/?job=${job.id}` : "/"} />
-      {md ? <Markdown source={md} className={`sheet doc-${doc === "cv" || !doc ? "cv" : "letter"}`} /> : <p className="sheet">Ta oferta nie ma jeszcze takiego dokumentu.</p>}
+      {md ? <Markdown source={md} className={`sheet doc-${kind === "cv" ? "cv" : "letter"}${kind === "cv" && isCompact(md) ? " compact" : ""}`} /> : <p className="sheet">Ta oferta nie ma jeszcze takiego dokumentu.</p>}
     </div>
   );
 }
