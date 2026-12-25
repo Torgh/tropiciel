@@ -23,10 +23,23 @@ export function companyKey(company: string): string {
 
 /** The same role at the same company is one card, whichever portal it came from. */
 export function jobKey(title: string, company: string): string {
-  const words = fold(title).replace(TITLE_NOISE, " ").split(" ").filter(Boolean).map((w) => LEVEL_WORD[w] ?? w);
+  const words = fold(withoutPlace(title)).replace(TITLE_NOISE, " ").split(" ").filter(Boolean).map((w) => LEVEL_WORD[w] ?? w);
   // "Java Developer (Senior)" and "Sr. Java Developer" are one title: the level goes first.
   const level = [...new Set(words.filter((w) => LEVELS.has(w)))].sort();
   return `${companyKey(company)}|${[...level, ...words.filter((w) => !LEVELS.has(w))].join(" ")}`;
+}
+
+/** Cities portals put at the end of a title, folded. */
+const TITLE_PLACES = new Set(
+  "warszawa warsaw krakow cracow wroclaw poznan gdansk gdynia sopot trojmiasto katowice gliwice lodz lublin szczecin bydgoszcz torun rzeszow bialystok kielce olsztyn opole bielsko biala czestochowa radom zielona gora polska poland remote zdalnie zdalna hybrid hybrydowo hybrydowa".split(" "),
+);
+
+/** "Java Developer - Wrocław" and "Java Developer (Kraków, hybrydowo)" without the place. */
+function withoutPlace(title: string): string {
+  const m = title.match(/^(.*\S)\s*(?:\s[-–—|]\s|[,(/])\s*([^-–—|(]+?)\)?\s*$/);
+  if (!m) return title;
+  const place = fold(m[2]).split(" ").filter(Boolean);
+  return place.length && place.every((w) => TITLE_PLACES.has(w)) ? withoutPlace(m[1]) : title;
 }
 
 const LEVEL_WORD: Record<string, string> = { sr: "senior", starszy: "senior", jr: "junior", mlodszy: "junior", regular: "mid" };
