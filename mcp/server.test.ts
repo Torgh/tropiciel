@@ -167,6 +167,16 @@ describe("Tropiciel MCP server", () => {
     expect(await call("get_job", { job_id: id })).toMatch(/Dokumenty: CV \(/);
   });
 
+  it("keeps standing answers for forms and says which are missing", async () => {
+    expect(await call("get_overview")).toMatch(/brak okresu wypowiedzenia/);
+    await call("update_profile", { form_answers: { notice: "3 miesiące", salary: "20 000 zł brutto" } });
+    await call("update_profile", { form_answers: { permit: "obywatelstwo polskie", salary: "" } });
+    expect(await call("get_profile", { include_cv: false })).toMatch(/Stałe odpowiedzi do formularzy: Okres wypowiedzenia i możliwy start: 3 miesiące \| Prawo do pracy: obywatelstwo polskie\n/);
+    const overview = await call("get_overview");
+    expect(overview).not.toMatch(/brak okresu wypowiedzenia/);
+    expect(overview).toMatch(/oczekiwania finansowe/);
+  });
+
   it("prepares a package, queues it for sending and keeps the sent version", async () => {
     const added = await call("add_jobs", { jobs: [{ title: "Java Lead", company: "Epsilon", url: "https://example.com/e", source: "other", work_mode: "remote" }], force: true });
     const id = added.match(/\[([\w-]+)\]/)![1];

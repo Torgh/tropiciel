@@ -277,6 +277,18 @@ export interface CvInfo {
   text: string;
 }
 
+/** Facts application forms ask for again and again, in the user's words. Claude never guesses them. */
+export const FORM_ANSWERS = ["salary", "notice", "permit", "tools", "motivation", "other"] as const;
+export type FormAnswer = (typeof FORM_ANSWERS)[number];
+export const FORM_ANSWER_LABEL: Record<FormAnswer, string> = {
+  salary: "Oczekiwania finansowe",
+  notice: "Okres wypowiedzenia i możliwy start",
+  permit: "Prawo do pracy",
+  tools: "Narzędzia AI, których używasz",
+  motivation: "Dlaczego zmieniasz pracę",
+  other: "Inne stałe odpowiedzi",
+};
+
 export interface Profile {
   /** Search phrases sent to the portals ("java", "kotlin backend"). */
   keywords: string[];
@@ -301,6 +313,8 @@ export interface Profile {
   cv?: CvInfo;
   /** Employers whose career pages are watched. */
   targetCompanies?: TargetCompany[];
+  /** Ready answers for application forms. */
+  formAnswers?: Partial<Record<FormAnswer, string>>;
   /** Applications to send per week. */
   weeklyGoal?: number;
   /** What the scheduled morning run does after the scan: Claude rates the new offers and prepares packages. */

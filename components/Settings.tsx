@@ -5,11 +5,14 @@ import { agoTime, splitList } from "@/lib/format";
 import { citiesFor } from "@/lib/jobs";
 import {
   CONTRACT_LABEL,
+  FORM_ANSWER_LABEL,
+  FORM_ANSWERS,
   SENIORITIES,
   SENIORITY_LABEL,
   WEEKLY_GOAL,
   WORK_MODE_LABEL,
   type Contract,
+  type FormAnswer,
   type Profile,
   type Seniority,
   type TargetCompany,
@@ -32,6 +35,7 @@ interface Form {
   about: string;
   targets: string;
   weeklyGoal: string;
+  formAnswers: Partial<Record<FormAnswer, string>>;
   morning: NonNullable<Profile["morning"]>;
   workModes: WorkMode[];
   seniority: Seniority[];
@@ -50,12 +54,22 @@ const toForm = (p: ProfileView): Form => ({
   about: p.about ?? "",
   targets: (p.targetCompanies ?? []).map((t) => [t.name, t.careersUrl].filter(Boolean).join(" | ")).join("\n"),
   weeklyGoal: String(p.weeklyGoal ?? WEEKLY_GOAL),
+  formAnswers: p.formAnswers ?? {},
   morning: { packages: 3, ...p.morning },
   workModes: p.workModes,
   seniority: p.seniority,
   contracts: p.contracts,
   sources: p.sources,
 });
+
+const ANSWER_HINT: Record<FormAnswer, string> = {
+  salary: "np. 22 000 zł brutto na UoP, do rozmowy przy ciekawym zakresie",
+  notice: "np. 3 miesiące, możliwe skrócenie za porozumieniem",
+  permit: "np. obywatelstwo polskie",
+  tools: "np. Claude Code na co dzień, Copilot w zespole",
+  motivation: "np. szukam większego zakresu i pracy przy produkcie",
+  other: "np. brak możliwości relokacji, wyjazdy do 2 razy w miesiącu",
+};
 
 /** "Acme | https://acme.pl/kariera" per line; what is known about a company (note, last check) is kept. */
 function parseTargets(text: string, old: TargetCompany[] = []): TargetCompany[] {
@@ -117,6 +131,7 @@ export function Settings() {
           targetCompanies: parseTargets(form.targets, profile?.targetCompanies),
           weeklyGoal: Math.max(1, Math.round(Number(form.weeklyGoal)) || WEEKLY_GOAL),
           morning: form.morning,
+          formAnswers: form.formAnswers,
         }),
       });
       setProfile(p);
@@ -206,6 +221,17 @@ export function Settings() {
             <span>Czego szukam / czego nie chcę</span>
             <textarea rows={4} value={form.about} onChange={(e) => set("about", e.target.value)} placeholder="np. Backend w produkcie (nie body leasing), fintech lub e-commerce, bez dyżurów nocnych, chcę rozwijać się w kierunku architektury…" />
           </label>
+        </div>
+
+        <div className="panel">
+          <h2>Stałe odpowiedzi do formularzy</h2>
+          <p className="hint">Wpisz raz, a Claude użyje ich w każdym pakiecie, w języku oferty. Puste pola zostaną w pakietach jako „[do uzupełnienia]”.</p>
+          {FORM_ANSWERS.map((k) => (
+            <label key={k} className="field">
+              <span>{FORM_ANSWER_LABEL[k]}</span>
+              <input type="text" value={form.formAnswers[k] ?? ""} onChange={(e) => set("formAnswers", { ...form.formAnswers, [k]: e.target.value })} placeholder={ANSWER_HINT[k]} />
+            </label>
+          ))}
         </div>
 
         <div className="panel">
