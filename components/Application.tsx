@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import { ago } from "@/lib/format";
+import type { SkillSource } from "@/lib/jobs";
 import { markdownToText } from "@/lib/markdown";
 import { DOC_KINDS, DOC_LABEL, EVENT_ICON, EVENT_LABEL, type DocKind, type EventKind, type Job } from "@/lib/types";
 import { api } from "./api";
+import { CvCheckBox } from "./CvCheckBox";
 import { Markdown } from "./Markdown";
 import { CopyPrompt } from "./ui";
 
@@ -100,7 +102,7 @@ export function Timeline({ job, onChanged }: { job: Job; onChanged: () => void }
 }
 
 /** Tailored CV, cover letter and interview preparation: preview, edit, PDF (print view) and DOCX. */
-export function Documents({ job, onChanged }: { job: Job; onChanged: () => void }) {
+export function Documents({ job, skills, onChanged }: { job: Job; skills?: SkillSource; onChanged: () => void }) {
   const available = DOC_KINDS.filter((k) => job.documents?.[k]);
   const interview = job.status === "interview" || job.status === "offer";
   const [tab, setTab] = useState<DocKind>(interview && job.documents?.prep ? "prep" : (available[0] ?? "cv"));
@@ -197,6 +199,7 @@ export function Documents({ job, onChanged }: { job: Job; onChanged: () => void 
               {viewSent ? `wysłane ${ago(job.sent!.at)}` : `zmieniony ${ago(doc.updatedAt)}`}
             </span>
           </div>
+          {tab === "cv" && !viewSent && editing === undefined && <CvCheckBox job={job} cvText={skills?.cv?.text} skills={skills?.skills ?? []} />}
           {editing !== undefined && !viewSent ? (
             <div className="doc-edit">
               <textarea rows={18} value={editing} onChange={(e) => setEditing(e.target.value)} spellCheck />

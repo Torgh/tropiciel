@@ -185,6 +185,11 @@ describe("Tropiciel MCP server", () => {
     const saved = await call("save_application_package", { job_id: id, cv: "# Jan v1", letter: "Dzień dobry", answers: "## Okres wypowiedzenia\n[do uzupełnienia]", message: "Dzień dobry", cv_variant: "nacisk na ludzi", language: "pl" });
     expect(saved).toMatch(/→ Aplikuję/);
     expect(saved).toMatch(/do uzupełnienia przez użytkownika: 1/);
+    const checked = await call("save_application_package", { job_id: id, cv: "# Jan v1\n\n- Wydania o 45% szybsze", keywords: ["Kafka", "OKR"] });
+    expect(checked).toMatch(/Liczby, których nie ma w Twoim CV: 45/);
+    expect(checked).toMatch(/nie ma w dopasowanym: Kafka/);
+    expect(checked).toMatch(/nie dopisuj\): OKR/);
+    await call("save_application_package", { job_id: id, cv: "# Jan v1" });
     await call("update_job", { job_ids: [id], status: "applied", channel: "referral", contact: { name: "Anna", email: "anna@epsilon.pl" } });
     await call("save_document", { job_id: id, kind: "cv", markdown: "# Jan v2" });
     expect(await call("get_document", { job_id: id, kind: "cv", sent: true })).toMatch(/# Jan v1/);

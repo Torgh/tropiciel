@@ -73,7 +73,7 @@ export function JobDetail({ job, mode, skills, cvHash, companies, pay, onUpdate,
   const fit = job.fit;
   const outdated = fit?.cvHash && cvHash && fit.cvHash !== cvHash;
   const stale = staleness(job);
-  const [tab, setTab] = useState<DetailTab>(mode === "pipeline" && ["applied", "interview", "offer"].includes(job.status) ? "app" : "fit");
+  const [tab, setTab] = useState<DetailTab>(mode === "pipeline" && (["applied", "interview", "offer"].includes(job.status) || (job.status === "applying" && !!job.documents?.cv)) ? "app" : "fit");
   const [now] = useState(() => Date.now());
   const followDue = !!followUpState(job, now)?.due;
   const meta = [job.workMode && WORK_MODE_LABEL[job.workMode], job.location, job.seniority && SENIORITY_LABEL[job.seniority]].filter(Boolean);
@@ -282,7 +282,7 @@ export function JobDetail({ job, mode, skills, cvHash, companies, pay, onUpdate,
             <FollowUp key={`${job.id}-fu`} job={job} cvText={skills?.cv?.text} matched={job.skills.filter((s) => hits.has(s))} onChanged={onReload} />
           )}
           {mode === "pipeline" && (job.status === "interview" || job.status === "offer") && <NegotiationBox key={`${job.id}-nego`} job={job} pay={pay} onUpdate={onUpdate} />}
-          {(mode === "pipeline" || job.documents) && <Documents key={`${job.id}-docs`} job={job} onChanged={onReload} />}
+          {(mode === "pipeline" || job.documents) && <Documents key={`${job.id}-docs`} job={job} skills={skills} onChanged={onReload} />}
           {mode === "pipeline" && <NextStep key={job.id} job={job} onUpdate={onUpdate} />}
           {mode === "pipeline" && <Channels job={job} onUpdate={onUpdate} />}
           {mode === "pipeline" && <ContactBox job={job} onUpdate={onUpdate} />}
