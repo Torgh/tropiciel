@@ -8,7 +8,7 @@ import { DOC_KINDS, DOC_LABEL, EVENT_ICON, EVENT_LABEL, type DocKind, type Event
 import { api } from "./api";
 import { CvCheckBox } from "./CvCheckBox";
 import { Markdown } from "./Markdown";
-import { TailorButton } from "./Tailor";
+import { ReviseCv, TailorButton } from "./Tailor";
 
 const MANUAL_KINDS: Exclude<EventKind, "status">[] = ["note", "follow_up", "reply", "interview_invite", "task", "rejection", "offer"];
 
@@ -199,7 +199,8 @@ export function Documents({ job, skills, onChanged }: { job: Job; skills?: Skill
               {viewSent ? `wysłane ${ago(job.sent!.at)}` : `zmieniony ${ago(doc.updatedAt)}`}
             </span>
           </div>
-          {tab === "cv" && !viewSent && editing === undefined && <CvCheckBox job={job} cvText={skills?.cv?.text} skills={skills?.skills ?? []} />}
+          {tab === "cv" && !viewSent && editing === undefined && <CvCheckBox job={job} cvText={skills?.cv?.text} cvHash={skills?.cv?.hash} skills={skills?.skills ?? []} />}
+          {tab === "cv" && preparing && editing === undefined && <ReviseCv job={job} cvText={skills?.cv?.text} cvHash={skills?.cv?.hash} skills={skills?.skills ?? []} />}
           {editing !== undefined && !viewSent ? (
             <div className="doc-edit">
               <textarea rows={18} value={editing} onChange={(e) => setEditing(e.target.value)} spellCheck />

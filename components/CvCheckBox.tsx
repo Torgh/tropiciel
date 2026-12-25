@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { checkCv, MAX_PAGES } from "@/lib/cvCheck";
+import { checkCv, isOutdated, MAX_PAGES } from "@/lib/cvCheck";
 import type { Job } from "@/lib/types";
 
 /** The check of a tailored CV before it is sent: length, blanks, figures and the offer's keywords. */
-export function CvCheckBox({ job, cvText, skills }: { job: Job; cvText?: string; skills: string[] }) {
+export function CvCheckBox({ job, cvText, cvHash, skills }: { job: Job; cvText?: string; cvHash?: string; skills: string[] }) {
   const c = checkCv(job, { cvText, skills });
   if (!c) return null;
   const { present, addable, missing } = c.keywords;
@@ -12,6 +12,7 @@ export function CvCheckBox({ job, cvText, skills }: { job: Job; cvText?: string;
     { ok: c.pages <= MAX_PAGES, text: c.pages <= MAX_PAGES ? `Długość w porządku (około ${c.pages.toLocaleString("pl-PL")} str.)` : `Około ${c.pages.toLocaleString("pl-PL")} strony, skróć do ${MAX_PAGES}` },
     { ok: !c.blanks, text: c.blanks ? `Pola „[do uzupełnienia]” w dokumentach: ${c.blanks}` : "Nic nie zostało do uzupełnienia" },
   ];
+  if (isOutdated(job.documents?.cv, cvHash)) rows.unshift({ ok: false, text: "Powstało z Twojej starej wersji CV: odśwież je przed wysłaniem" });
   if (cvText) {
     rows.push(
       { ok: !c.lostContact.length, text: c.lostContact.length ? `Brakuje: ${c.lostContact.join(", ")}` : "Dane kontaktowe są" },

@@ -1,6 +1,6 @@
 import { fold } from "./jobs";
 import { isConsent, markdownToText, parseMarkdown, type Block, type Inline } from "./markdown";
-import type { Job } from "./types";
+import type { AppDoc, Job } from "./types";
 
 /**
  * Checks a tailored CV before it is sent, without a model: length, blanks, contact data, figures the user's own CV does not
@@ -132,6 +132,19 @@ export function cvProblems(c: CvCheck): string[] {
     c.newFigures.length && `Liczby, których nie ma w Twoim CV: ${c.newFigures.map((f) => f.figure).join(", ")}`,
     c.keywords.addable.length && `Masz to w swoim CV, a nie ma w dopasowanym: ${c.keywords.addable.join(", ")}`,
   ].filter((x): x is string => !!x);
+}
+
+/** Whether the user has uploaded another CV since this one was tailored. */
+export const isOutdated = (doc: Pick<AppDoc, "cvHash"> | undefined, cvHash: string | undefined) => !!doc?.cvHash && !!cvHash && doc.cvHash !== cvHash;
+
+/** The one request of "Popraw CV" that brings a CV up to date with the user's own; any other leaves it outdated. */
+export const REFRESH_CV = "Moje CV się zmieniło. Uaktualnij to dopasowane CV według nowej wersji, zachowując dopasowanie do oferty.";
+
+/** The lines that two versions of a CV do not share. */
+export function changedLines(before: string, after: string): { added: string[]; removed: string[] } {
+  const [old, now] = [before, after].map((md) => linesOf(parseMarkdown(md)));
+  const missingIn = (other: string[]) => (line: string) => !other.includes(line);
+  return { added: now.filter(missingIn(old)), removed: old.filter(missingIn(now)) };
 }
 
 const stems = (s: string) => fold(s).split(" ").filter((w) => w.length >= 4).map((w) => w.slice(0, 5));

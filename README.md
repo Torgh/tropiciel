@@ -177,7 +177,9 @@ jako nieaktualne.
   oceny z linkami, plusy, minusy i rzeczy do dopytania – jest w zakładce **Firma** każdej oferty tej firmy.
   Research starszy niż 60 dni jest proponowany ponownie.
 - **Dopasuj CV** – przycisk przy ofercie i nad kolejką „Wyślij dziś”. Claude Code przygotowuje pakiet w tle (zużywa limit Twojego Claude Code,
-  niczego nie wysyła), a tablica pokazuje, kiedy jest gotowy. Zmiany w gotowym CV robisz sam albo w rozmowie z Claude.
+  niczego nie wysyła), a tablica pokazuje, kiedy jest gotowy. **Popraw CV** zmienia gotowe
+  CV według Twojej prośby (np. „skróć”, „mocniej pokaż zarządzanie zespołem”), pokazuje zmienione wiersze i pozwala wrócić do poprzedniej
+  wersji. Gdy wgrasz nowe własne CV, dopasowane wcześniej są oznaczone jako nieaktualne.
 - **Wyślij** – jedna strona na jedną aplikację: kontrola CV, „Kogo tam znasz?” (wyszukiwarka LinkedIn, prośba o polecenie, przypomnienie
   za 2 dni, osoba do kontaktu, której użyje follow-up; adres z ogłoszenia wpisuje się sam), PDF/DOCX, puste pola do uzupełnienia na miejscu, odpowiedzi do skopiowania pojedynczo, zapis wysłania i następna z kolejki. Formularz wypełniasz i wysyłasz sam.
 - **Pakiet aplikacyjny** – „przygotuj pakiet do oferty <id>” (albo do kilku naraz): CV, list, odpowiedzi do

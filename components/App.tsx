@@ -92,7 +92,7 @@ export function App() {
   const view: Tab = linked?.view ?? tab;
   const newCount = jobs.filter((j) => j.status === "new").length;
   const activeCount = jobs.filter((j) => ACTIVE.includes(j.status)).length;
-  const skills = data ? { skills: data.profile.skills, cv: data.profile.cvText ? { text: data.profile.cvText } : undefined } : undefined;
+  const skills = data ? { skills: data.profile.skills, cv: data.profile.cvText ? { text: data.profile.cvText, hash: data.profile.cvHash } : undefined } : undefined;
   const companies = data?.companies ?? {};
   const payProfile = data?.profile.pay;
   const pay = useMemo(() => paySettings(payProfile), [payProfile]);

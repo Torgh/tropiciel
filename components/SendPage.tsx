@@ -12,7 +12,7 @@ import { api, useBoard, type JobUpdate } from "./api";
 import { ContactBox } from "./ContactBox";
 import { CvCheckBox } from "./CvCheckBox";
 import { TopNav } from "./Nav";
-import { TailorButton, TailorProvider } from "./Tailor";
+import { ReviseCv, TailorButton, TailorProvider } from "./Tailor";
 import { CopyPrompt } from "./ui";
 
 /** One application on one screen: check, ask someone there, attach, paste, send, next. The user does the sending. */
@@ -73,6 +73,7 @@ export function SendPage({ id }: { id?: string }) {
                   key={job.id}
                   job={job}
                   cvText={data.profile.cvText}
+                  cvHash={data.profile.cvHash}
                   skills={data.profile.skills}
                   onReload={load}
                   onUpdate={(patch) => update([job.id], patch)}
@@ -89,7 +90,7 @@ export function SendPage({ id }: { id?: string }) {
   );
 }
 
-function Steps({ job, cvText, skills, onReload, onUpdate, onSent }: { job: Job; cvText?: string; skills: string[]; onReload: () => Promise<void>; onUpdate: (patch: JobUpdate) => void; onSent: (channel: Channel) => void }) {
+function Steps({ job, cvText, cvHash, skills, onReload, onUpdate, onSent }: { job: Job; cvText?: string; cvHash?: string; skills: string[]; onReload: () => Promise<void>; onUpdate: (patch: JobUpdate) => void; onSent: (channel: Channel) => void }) {
   const [channel, setChannel] = useState<Channel>(job.channel ?? "portal");
   const docs = job.documents ?? {};
   const answers = docs.answers ? answersOf(docs.answers.markdown) : [];
@@ -108,13 +109,14 @@ function Steps({ job, cvText, skills, onReload, onUpdate, onSent }: { job: Job; 
     <>
       <section className="panel">
         <h2>1. Sprawdź CV</h2>
-        {docs.cv ? <CvCheckBox job={job} cvText={cvText} skills={skills} /> : <p>Nie ma jeszcze CV dopasowanego do tej oferty.</p>}
+        {docs.cv ? <CvCheckBox job={job} cvText={cvText} cvHash={cvHash} skills={skills} /> : <p>Nie ma jeszcze CV dopasowanego do tej oferty.</p>}
+        <ReviseCv job={job} cvText={cvText} cvHash={cvHash} skills={skills} />
         {blanks.map(({ kind, blank }) => (
           <Fill key={kind + blank.from + blank.line} label={DOC_LABEL[kind]} text={blank.line} blank onSave={(text) => saveDoc(kind, withLine(docs[kind]!.markdown, blank, text))} />
         ))}
         <div className="actions-row">
           <TailorButton jobs={[job]} />
-          {docs.cv && <Link className="btn small" href={`/?job=${job.id}`}>Popraw dokumenty</Link>}
+          {docs.cv && <Link className="btn small" href={`/?job=${job.id}`}>Podgląd i edycja dokumentów</Link>}
         </div>
       </section>
 

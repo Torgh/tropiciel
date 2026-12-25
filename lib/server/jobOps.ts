@@ -265,6 +265,7 @@ export function logEvents(events: EventInput[], checkedUntil?: string, by: JobEv
  * message to the recruiter. The card moves to "Aplikuję"; one still in the inbox stays there, as the user has not picked it.
  */
 export function savePackage(jobId: string, docs: Partial<Record<"cv" | "letter" | "answers" | "message", string>>, language?: AppDoc["language"], variant?: string, keywords?: string[]): Promise<Job> {
+  const cvHash = readProfile().cv?.hash;
   return updateDb((db) => {
     const job = db.jobs[jobId];
     if (!job) throw new NotFound(`Nie ma oferty o id "${jobId}".`);
@@ -274,20 +275,26 @@ export function savePackage(jobId: string, docs: Partial<Record<"cv" | "letter" 
       if (text) job.documents = { ...job.documents, [kind]: { markdown: text, updatedAt: now, language: language ?? job.documents?.[kind]?.language } };
     }
     if (keywords) job.keywords = [...new Set(keywords.map((k) => k.trim()).filter(Boolean))].slice(0, 25);
+    if (docs.cv?.trim() && job.documents?.cv && cvHash) job.documents.cv.cvHash = cvHash;
     if (job.documents?.cv && variant?.trim()) job.documents.cv.variant = variant.trim();
     applyPatch(job, job.status === "interesting" ? { status: "applying" } : {}, now, "claude");
     return job;
   });
 }
 
-/** Saves a tailored CV or cover letter (Markdown) on the offer; the board offers it as PDF and DOCX. */
-export function saveDocument(jobId: string, kind: DocKind, markdown: string, language?: AppDoc["language"]): Promise<Job> {
+/**
+ * Saves a tailored CV or cover letter (Markdown) on the offer; the board offers it as PDF and DOCX. `byClaude`: written
+ * from the current CV, while the user's own edits do not bring an old one up to date.
+ */
+export function saveDocument(jobId: string, kind: DocKind, markdown: string, language?: AppDoc["language"], byClaude = false): Promise<Job> {
+  const current = byClaude ? readProfile().cv?.hash : undefined;
   return updateDb((db) => {
     const job = db.jobs[jobId];
     if (!job) throw new NotFound(`Nie ma oferty o id "${jobId}".`);
     const text = markdown.trim();
     const docs = { ...job.documents };
-    if (text) docs[kind] = { markdown: text, updatedAt: new Date().toISOString(), language: language ?? docs[kind]?.language, ...(docs[kind]?.variant && { variant: docs[kind].variant }) };
+    const cvHash = kind === "cv" ? (current ?? docs.cv?.cvHash) : undefined;
+    if (text) docs[kind] = { markdown: text, updatedAt: new Date().toISOString(), language: language ?? docs[kind]?.language, ...(docs[kind]?.variant && { variant: docs[kind].variant }), ...(cvHash && { cvHash }) };
     else delete docs[kind];
     job.documents = docs;
     job.updatedAt = new Date().toISOString();

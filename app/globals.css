@@ -2212,6 +2212,50 @@ a.rating:hover {
   gap: 8px;
   flex-wrap: wrap;
 }
+.revise {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.revise .actions-row,
+.revise p {
+  margin: 0;
+}
+.revise-ask {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.revise-ask input {
+  flex: 1;
+  min-width: 0;
+}
+.revise-ask .btn {
+  flex: none;
+}
+.revise-diff {
+  font-size: 13px;
+}
+.revise-diff summary {
+  cursor: pointer;
+}
+.revise-diff ul {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+.revise-diff li {
+  padding: 3px 8px;
+  border-left: 3px solid var(--border);
+  margin: 3px 0;
+}
+.revise-diff .added {
+  border-color: var(--strong);
+}
+.revise-diff .removed {
+  color: var(--muted);
+  text-decoration: line-through;
+}
 .tailor-busy {
   font-size: 13px;
   color: var(--accent);
