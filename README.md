@@ -71,6 +71,9 @@ claude mcp add --scope user tropiciel -e TROPICIEL_HOME=<folder z danymi> -- <ś
 
 Dane (oferty, profil, CV) są w `TROPICIEL_HOME`, poza repozytorium; nic osobistego nie trafia do gita.
 
+Przed zmianami Tropiciel co kilka godzin odkłada kopię ofert i ustawień w podfolderze `kopie` (30 ostatnich). `bun run restore`
+pokazuje listę, a `bun run restore <nazwa pliku>` przywraca wybraną. To ten sam dysk, więc nie zastępuje kopii całego folderu.
+
 ### Pierwsze kroki
 
 Ekran **Dziś** prowadzi przez nie listą „Zacznij tutaj”:
