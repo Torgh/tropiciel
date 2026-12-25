@@ -68,6 +68,26 @@ export function bestMonthly(salaries: Salary[]): { min?: number; max?: number } 
   return best;
 }
 
+/** A range in the offer's own text: "369 400 zł—584 300 zł", "296,000 - 444,000 PLN". */
+const TEXT_RANGE = /(\d{1,3}(?:[\s.,]\d{3})+|\d{4,7})\s*(?:zł|pln)?\s*(?:-|–|—|do|to)\s*(\d{1,3}(?:[\s.,]\d{3})+|\d{4,7})\s*(?:zł|pln)/gi;
+
+/**
+ * Some portals show only the bottom of the range ("od 30 700 zł") while the description names both ends. Fills in the
+ * top, but only from a range that starts at the amount already known, per month or per year.
+ */
+export function completeFromText(salaries: Salary[], text: string): Salary[] {
+  const amount = (s: string) => Number(s.replace(/\D/g, ""));
+  const ranges = [...text.matchAll(TEXT_RANGE)].map((m) => ({ min: amount(m[1]), max: amount(m[2]) })).filter((r) => r.max > r.min && r.max < r.min * 4);
+  return salaries.map((s) => {
+    if (s.min == null || s.max != null || s.currency !== "PLN" || s.period !== "month") return s;
+    for (const months of [1, 12]) {
+      const hit = ranges.find((r) => Math.abs(r.min / months - s.min!) <= s.min! * 0.01);
+      if (hit) return normalizeSalary({ ...s, max: Math.round(hit.max / months / 100) * 100 });
+    }
+    return s;
+  });
+}
+
 /**
  * Parses salary text the way Polish portals print it:
  * "160–230 zł netto (+ VAT) / godz.", "15 000 - 20 000 PLN brutto / mies.", "25 000 zł brutto / mies."

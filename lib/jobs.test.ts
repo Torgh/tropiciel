@@ -76,9 +76,9 @@ describe("filterReason", () => {
 
   it("knows the other names of an engineering leadership role", () => {
     const kw = ["engineering manager", "head of engineering", "r&d manager"];
-    const ok = ["Engineering Director", "VP of Engineering", "Manager, Software Engineering", "Engineering Team Leader - Platform", "Head of R&D", "Head of Software Development", "Senior Manager, Product & Engineering", "Kierownik zespołu programistów", "Development Team Manager"];
+    const ok = ["Engineering Director", "VP of Engineering", "Manager, Software Engineering", "Engineering Team Leader - Platform", "Head of R&D", "Head of Software Development", "Senior Manager, Product & Engineering", "Kierownik zespołu programistów", "Development Team Manager", "Engineering Teams Manager (Payments)", "Developer Team Lead", "Engineering Menager", "Head of Cloud & Platform Engineering"];
     for (const title of ok) expect(matchesKeywords({ title }, kw), title).toBe(true);
-    const no = ["Business Development Manager", "Head of Business Development", "Director, Product Development", "Delivery Manager", "Software Engineer", "Senior Project Manager (Custom Application Development, AI)", "Head of Sales"];
+    const no = ["Business Development Manager", "Head of Business Development", "Director, Product Development", "Delivery Manager", "Software Engineer", "DevOps Team Lead", "Lead Developer", "Senior Project Manager (Custom Application Development, AI)", "Head of Sales"];
     for (const title of no) expect(matchesKeywords({ title }, kw), title).toBe(false);
     // Only for those who look for such roles, and at the level they look for.
     expect(matchesKeywords({ title: "VP of Engineering" }, ["java"])).toBe(false);

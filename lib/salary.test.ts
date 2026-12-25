@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bestMonthly, formatSalary, normalizeSalary, parseSalaryText } from "./salary";
+import { bestMonthly, completeFromText, formatSalary, normalizeSalary, parseSalaryText } from "./salary";
 
 describe("salary", () => {
   it("normalises hourly B2B rates to a monthly PLN range", () => {
@@ -50,5 +50,16 @@ describe("salary", () => {
       ]),
     ).toEqual({ min: 20000, max: 25000 });
     expect(bestMonthly([])).toBeUndefined();
+  });
+
+  it("fills in the top of a range from the description", () => {
+    const from = (min: number) => [normalizeSalary({ min, currency: "PLN", period: "month", contract: "uop" })];
+    // The portal rounds the yearly amount to a month.
+    expect(completeFromText(from(30700), "Typical starting salary range: 369 400 zł—584 300 zł PLN")[0]).toMatchObject({ min: 30700, max: 48700, monthlyPln: { min: 30700, max: 48700 } });
+    expect(completeFromText(from(24600), "Poland base salary range: 296,000 - 444,000 PLN")[0].max).toBe(37000);
+    expect(completeFromText(from(20000), "Widełki 20 000 - 25 000 zł brutto")[0].max).toBe(25000);
+    // Another amount, or no range at all: left alone.
+    expect(completeFromText(from(20000), "Budżet szkoleniowy 5 000 - 8 000 zł")[0].max).toBeUndefined();
+    expect(completeFromText(from(20000), "bez kwot")[0].max).toBeUndefined();
   });
 });
