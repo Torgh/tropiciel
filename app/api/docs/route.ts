@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { isCompact } from "@/lib/cvCheck";
 import { docTitle } from "@/lib/docName";
 import { markdownToText } from "@/lib/markdown";
 import { markdownToDocx } from "@/lib/server/docx";
@@ -32,7 +33,7 @@ export async function GET(req: NextRequest) {
     if (q.get("format") === "txt") {
       return new Response(markdownToText(doc.markdown), { headers: { "Content-Type": "text/plain; charset=utf-8", "Content-Disposition": disposition("txt") } });
     }
-    const body = await markdownToDocx(doc.markdown, name);
+    const body = await markdownToDocx(doc.markdown, name, kind === "cv" && isCompact(doc.markdown));
     return new Response(body as BodyInit, {
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",

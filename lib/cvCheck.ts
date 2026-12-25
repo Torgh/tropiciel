@@ -38,21 +38,29 @@ export function linesOf(blocks: Block[]): string[] {
 }
 
 // The print view of a CV (.sheet.doc-cv in globals.css), in points: 10pt text on an A4 page with 13 / 16 mm margins.
-const LINE = 13.6;
-const PAGE = 768;
-const CHARS = 118;
+const NORMAL = { line: 13.6, page: 768, chars: 118, h1: 32, h2: 37, h3: 25, gap: 4 };
+/** The tighter layout (.sheet.doc-cv.compact): 9.5pt text, smaller margins and gaps. */
+const COMPACT = { line: 12.3, page: 780, chars: 126, h1: 29, h2: 29, h3: 19.5, gap: 2.5 };
+/** From this estimated length a CV is laid out tighter, so that a few lines do not take a third page. */
+const COMPACT_FROM = 1.9;
 
 /** How long the CV is in the print view. An estimate from the number of characters, good to a few lines. */
-export function estimatePages(md: string): number {
-  const rows = (c: Inline[], chars = CHARS) => Math.max(1, Math.ceil(plain(c).length / chars));
+export function estimatePages(md: string, compact = isCompact(md)): number {
+  return Math.round(measure(md, compact ? COMPACT : NORMAL) * 10) / 10;
+}
+
+export const isCompact = (md: string) => measure(md, NORMAL) > COMPACT_FROM;
+
+function measure(md: string, size: typeof NORMAL): number {
+  const rows = (c: Inline[], chars = size.chars) => Math.max(1, Math.ceil(plain(c).length / chars));
   let height = 0;
   for (const b of parseMarkdown(md)) {
-    if (b.type === "heading") height += b.level === 1 ? 32 : b.level === 2 ? 37 : 25;
-    else if (b.type === "paragraph") height += isConsent(b.content) ? 8 + 9.75 * rows(b.content, 158) : 4 + LINE * rows(b.content);
-    else if (b.type === "list") height += 8 + b.items.reduce((h, i) => h + 1.5 + LINE * rows(i, CHARS - 3), 0);
+    if (b.type === "heading") height += b.level === 1 ? size.h1 : b.level === 2 ? size.h2 : size.h3;
+    else if (b.type === "paragraph") height += isConsent(b.content) ? 8 + 9.75 * rows(b.content, 158) : size.gap + size.line * rows(b.content);
+    else if (b.type === "list") height += size.gap * 2 + b.items.reduce((h, i) => h + 1.5 + size.line * rows(i, size.chars - 3), 0);
     else height += 21;
   }
-  return Math.round((height / PAGE) * 10) / 10;
+  return height / size.page;
 }
 
 export const BLANK = /\[(?:do uzupełnienia|to be (?:completed|filled in)|imię i nazwisko|your name)[^\]]*\]/gi;

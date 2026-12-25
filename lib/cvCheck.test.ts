@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { changedLines, checkCv, cvProblems, estimatePages, figuresOf, hasTerm, newWording } from "./cvCheck";
+import { changedLines, checkCv, cvProblems, estimatePages, figuresOf, hasTerm, isCompact, newWording } from "./cvCheck";
 import { fold } from "./jobs";
 
 const long = fs.readFileSync(path.join(__dirname, "../test/fixtures/cv-pl.md"), "utf8");
@@ -18,6 +18,16 @@ describe("CV check", () => {
     expect(estimatePages(long)).toBeGreaterThanOrEqual(1.4);
     expect(estimatePages(long)).toBeLessThanOrEqual(1.7);
     expect(cvProblems(check(HEAD + long + long)).join()).toMatch(/skróć je do 2/);
+  });
+
+  it("lays a CV of just over two pages out tighter, but still flags a longer one", () => {
+    const point = "\n- Kierowanie zespołem programistów i współpraca z dyrektorami produktu nad planem rozwoju";
+    const over = long + point.repeat(22);
+    expect(isCompact(long)).toBe(false);
+    expect(estimatePages(over, false)).toBeGreaterThan(2);
+    expect(isCompact(over)).toBe(true);
+    expect(estimatePages(over)).toBeLessThanOrEqual(2);
+    expect(estimatePages(long + point.repeat(60))).toBeGreaterThan(2);
   });
 
   it("reads figures, but not phone numbers and links", () => {
