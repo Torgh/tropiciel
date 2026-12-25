@@ -81,6 +81,16 @@ describe("planned dates", () => {
     expect(card().moreSteps).toBeUndefined();
   });
 
+  it("reminds to answer an offer in time", async () => {
+    await logEvents([{ job_id: "a", kind: "offer", text: "Oferta", date: day(-2) }]);
+    expect(card()).toMatchObject({ status: "offer", decideBy: day(-2) });
+    expect(todos([card()], undefined).find((t) => t.kind === "decide")).toMatchObject({ short: "Odpowiedz na ofertę", date: day(-2) });
+    await patchJobs(["a"], { decideBy: day(-20) });
+    expect(todos([card()], undefined).some((t) => t.kind === "decide")).toBe(false);
+    await patchJobs(["a"], { decideBy: null });
+    expect(card().decideBy).toBeUndefined();
+  });
+
   it("asks for an overdue task, not how the interview went", async () => {
     await patchJobs(["a"], { status: "interview" });
     await logEvents([{ job_id: "a", kind: "task", text: "Zadanie", date: day(1) }]);

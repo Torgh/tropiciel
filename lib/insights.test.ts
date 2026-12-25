@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeFunnel, computeInsights, gapKey, negotiation, quantile, type SalaryBand } from "./insights";
+import { computeEffectiveness, computeFunnel, computeInsights, gapKey, negotiation, quantile, type SalaryBand } from "./insights";
 import type { Job } from "./types";
 
 const NOW = Date.parse("2026-11-10T12:00:00Z");
@@ -115,6 +115,26 @@ describe("computeFunnel", () => {
     expect(f.weekly).toHaveLength(8);
     expect(f.weekly.at(-1)).toEqual({ week: "2026-11-09", applied: 0 });
     expect(f.weekly.find((w) => w.week === "2026-11-02")?.applied).toBe(2);
+  });
+});
+
+describe("computeEffectiveness", () => {
+  it("groups applications by score and age, and refusals by stage and reason", () => {
+    const fit = (score: number) => ({ score }) as Job["fit"];
+    const invite = [{ kind: "interview_invite", at: "2026-11-06T10:00:00Z", text: "" }] as Job["events"];
+    const e = computeEffectiveness([
+      job({ status: "interview", appliedAt: "2026-11-02", publishedAt: "2026-11-01T08:00:00Z", fit: fit(80), events: invite }),
+      job({ status: "closed", closedReason: "rejected", rejectReason: "pay", appliedAt: "2026-11-02", publishedAt: "2026-11-01T08:00:00Z", fit: fit(76), events: invite }),
+      job({ status: "closed", closedReason: "rejected", appliedAt: "2026-11-02", publishedAt: "2026-08-01T08:00:00Z", fit: fit(50) }),
+      job({ status: "new", fit: fit(90) }),
+    ]);
+    expect(e.scores).toEqual([
+      { label: "75 i więcej", applied: 2, answered: 2, interviews: 2 },
+      { label: "Poniżej 60", applied: 1, answered: 1, interviews: 0 },
+    ]);
+    expect(e.ages.map((r) => [r.label, r.applied])).toEqual([["Do 3 dni", 2], ["Ponad 30 dni", 1]]);
+    expect(e.rejections.map((r) => [r.stage, r.count])).toEqual([["cv", 1], ["interview", 1]]);
+    expect(e.reasons).toEqual([{ reason: "pay", count: 1 }]);
   });
 });
 

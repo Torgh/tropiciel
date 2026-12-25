@@ -1,5 +1,6 @@
 import { companyKey, fold, inboxMismatches } from "../jobs";
 import {
+  REJECT_REASONS,
   CLOSED_LABEL,
   STATUS_LABEL,
   type AppDoc,
@@ -16,6 +17,7 @@ import {
   type LearningItem,
   type LearningPlan,
   type NextStep,
+  type RejectReason,
   type Status,
   type Verdict,
 } from "../types";
@@ -45,6 +47,9 @@ export interface JobPatch {
   appliedAt?: string;
   /** What the company proposed; null clears it. */
   offered?: Job["offered"] | null;
+  /** YYYY-MM-DD; null clears. */
+  decideBy?: string | null;
+  rejectReason?: RejectReason | null;
 }
 
 const CONTACT_FIELDS = ["name", "role", "email", "phone", "linkedin"] as const;
@@ -136,6 +141,14 @@ export function applyPatch(job: Job, patch: JobPatch, now = new Date().toISOStri
     const o = patch.offered;
     if (o && Number.isFinite(o.monthly) && o.monthly > 0 && (o.contract === "b2b" || o.contract === "uop")) job.offered = { monthly: Math.round(o.monthly), contract: o.contract };
     else delete job.offered;
+  }
+  if (patch.decideBy !== undefined) {
+    if (patch.decideBy && /^\d{4}-\d{2}-\d{2}$/.test(patch.decideBy)) job.decideBy = patch.decideBy;
+    else delete job.decideBy;
+  }
+  if (patch.rejectReason !== undefined) {
+    if (patch.rejectReason && REJECT_REASONS.includes(patch.rejectReason)) job.rejectReason = patch.rejectReason;
+    else delete job.rejectReason;
   }
   if (patch.nextStep !== undefined) {
     const step = cleanStep(patch.nextStep);
@@ -281,7 +294,7 @@ function eventPatch(e: EventInput, job: Job): JobPatch {
     case "rejection":
       return { status: "closed", closedReason: "rejected", nextStep: null };
     case "offer":
-      return { status: "offer", nextStep: e.date ? { text: e.text, date: e.date } : undefined };
+      return { status: "offer", decideBy: e.date };
     default:
       return {};
   }

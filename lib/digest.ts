@@ -16,7 +16,7 @@ export function digest(jobs: Job[], todos: Todo[], added: number, errors: string
   const good = fresh.filter((j) => (j.fit?.score ?? 0) >= GOOD).length;
   const queue = sendQueue(real, now);
   const followUps = todos.filter((t) => t.kind === "follow_up").length;
-  const dated = todos.filter((t) => t.kind === "next_step" || t.kind === "debrief").length;
+  const dated = todos.filter((t) => t.kind === "next_step" || t.kind === "debrief" || t.kind === "decide").length;
   const lines = [
     added && `Nowe dziś: ${added}, w Skrzynce ${fresh.length}`,
     queue.length && `Do wysłania: ${queue.length} (z gotowym CV: ${queue.filter((q) => q.ready).length})`,

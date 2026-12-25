@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { agoTime, localDay } from "@/lib/format";
 import { computeFunnel } from "@/lib/insights";
@@ -25,6 +26,7 @@ const TODO_LOOK: Record<Todo["kind"], { icon: IconName; tone: string; action: st
   stuck: { icon: "clock", tone: "warn", action: "Otwórz" },
   debrief: { icon: "calendar", tone: "warn", action: "Zapisz wynik" },
   research: { icon: "building", tone: "calm", action: "Otwórz" },
+  decide: { icon: "calendar", tone: "warn", action: "Porównaj oferty" },
   outdated_cv: { icon: "refresh", tone: "warn", action: "Otwórz" },
   outdated_fit: { icon: "refresh", tone: "calm", action: "Zobacz" },
 };
@@ -83,6 +85,7 @@ export function Today({
 }) {
   const [now] = useState(() => Date.parse(data.now));
   const jobs = data.jobs;
+  const router = useRouter();
   const byId = new Map(jobs.map((j) => [j.id, j]));
   const fresh = jobs.filter((j) => j.status === "new");
   const unrated = fresh.filter((j) => !j.fit).length;
@@ -103,7 +106,7 @@ export function Today({
       title: t.short + when,
       sub: j ? `${j.title} · ${j.company}` : undefined,
       action: look.action,
-      onAct: () => onOpen(t.jobId),
+      onAct: () => (t.kind === "decide" ? router.push("/offers") : onOpen(t.jobId)),
     };
   });
   if (research.length) {

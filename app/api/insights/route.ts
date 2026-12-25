@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { computeFunnel, computeInsights } from "@/lib/insights";
+import { computeEffectiveness, computeFunnel, computeInsights } from "@/lib/insights";
 import { handle } from "@/lib/server/route";
 import { readDb, readProfile } from "@/lib/server/store";
 
@@ -11,6 +11,6 @@ export async function GET(req: NextRequest) {
     const db = readDb();
     const jobs = Object.values(db.jobs);
     const insights = computeInsights(jobs, profile, { days: Number.isFinite(days) ? days : 90 });
-    return { insights, funnel: computeFunnel(jobs), minMonthlyPln: profile.minMonthlyPln ?? null, learningPlan: db.learningPlan ?? null };
+    return { insights, funnel: computeFunnel(jobs), effect: computeEffectiveness(jobs), minMonthlyPln: profile.minMonthlyPln ?? null, learningPlan: db.learningPlan ?? null };
   });
 }

@@ -13,7 +13,9 @@ export async function api<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 /** A change to a card; nextStep null clears it, addStep and removeStep change the later ones. */
-export type JobUpdate = Partial<Omit<Job, "nextStep" | "offered" | "contact" | "channel" | "dismissReason">> & {
+export type JobUpdate = Partial<Omit<Job, "nextStep" | "offered" | "contact" | "channel" | "dismissReason" | "rejectReason" | "decideBy">> & {
+  rejectReason?: Job["rejectReason"] | null;
+  decideBy?: string | null;
   contact?: Job["contact"] | null;
   channel?: Job["channel"] | null;
   dismissReason?: Job["dismissReason"] | null;
