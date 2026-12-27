@@ -5,6 +5,9 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { addOffer } from "./addOffer";
 import { readDb } from "./store";
 
+// No real DNS in tests.
+vi.mock("node:dns/promises", () => ({ lookup: async () => [{ address: "93.184.215.14", family: 4 }] }));
+
 const before = process.env.TROPICIEL_HOME;
 let home: string;
 let asked: string[];
@@ -17,7 +20,7 @@ beforeEach(() => {
   asked = [];
   vi.stubGlobal("fetch", async (url: string) => {
     asked.push(String(url));
-    return String(url).includes("example.com") ? new Response(page()) : new Response("", { status: 404 });
+    return /^([a-z]+\.)?example\.com$/.test(new URL(url).hostname) ? new Response(page()) : new Response("", { status: 404 });
   });
 });
 afterEach(() => {

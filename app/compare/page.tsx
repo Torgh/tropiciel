@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { figuresOf, linesOf, newWording } from "@/lib/cvCheck";
 import { isConsent, parseMarkdown, type Inline } from "@/lib/markdown";
-import { readDb, readProfile } from "@/lib/server/store";
+import { jobIn, readDb, readProfile } from "@/lib/server/store";
 
 export const metadata: Metadata = { title: "Porównanie CV" };
 
@@ -11,7 +11,7 @@ const text = (c: Inline[]) => c.map((i) => i.text).join("");
 /** The tailored CV beside the user's own, with the figures and wording that the own one does not have marked. */
 export default async function ComparePage({ searchParams }: { searchParams: Promise<{ id?: string }> }) {
   const { id } = await searchParams;
-  const job = id ? readDb().jobs[id] : undefined;
+  const job = id ? jobIn(readDb(), id) : undefined;
   const md = job?.documents?.cv?.markdown;
   const own = readProfile().cv?.text;
   if (!job || !md || !own) {

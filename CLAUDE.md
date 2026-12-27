@@ -56,6 +56,8 @@ Formerly JobDeck: `JOBDECK_HOME`, `~/.jobdeck` and the old localStorage keys are
   Learning plan from Claude (`save_learning_plan`) in `db.learningPlan`, shown on `/insights`.
 - `proxy.ts` → `lib/localRequest.ts`: every page and route answers only requests addressed to localhost, and changes only from
   the board's own pages. A new route needs nothing more; one that costs the user something also uses `fromBoard`.
+- A link that came with an offer or from the user is fetched only with `fetchPage` (`lib/server/publicPage.ts`): public addresses only, every
+  redirect checked. `fetchText` is for the fixed addresses of portals. An offer by an id from outside: `jobIn(db, id)`, never `db.jobs[id]`.
 - CI: `.github/workflows/ci.yml` runs the same steps as `bun run check` on every PR and push to main (Bun pinned
   to the local version), the tests on Windows, dependency review and links; `codeql.yml` scans the code. Changes to documents
   only skip the rest. Actions are pinned to a commit SHA (the repo requires it); Dependabot weekly.

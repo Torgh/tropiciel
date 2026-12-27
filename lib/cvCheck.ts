@@ -90,7 +90,7 @@ export function figuresOf(text: string): string[] {
 export function hasTerm(foldedText: string, term: string): boolean {
   const words = fold(term).split(" ").filter(Boolean);
   if (!words.length) return false;
-  const pattern = words.map((w) => (w.length >= 6 && /^[a-z]+$/.test(w) ? `${w.slice(0, w.length - (w.length >= 8 ? 2 : 1))}[a-z]*` : w.replace(/[+#]/g, "\\$&"))).join(" ");
+  const pattern = words.map((w) => (w.length >= 6 && /^[a-z]+$/.test(w) ? `${w.slice(0, w.length - (w.length >= 8 ? 2 : 1))}[a-z]*` : w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))).join(" ");
   return new RegExp(`(?:^| )${pattern}(?= |$)`).test(foldedText);
 }
 

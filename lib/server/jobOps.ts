@@ -24,7 +24,7 @@ import {
 import { completeFromText } from "../salary";
 import { addStep, allSteps, sameStep, setSteps } from "../steps";
 import { jobDescription } from "./sources";
-import { readDb, readProfile, updateDb } from "./store";
+import { jobIn, readDb, readProfile, updateDb } from "./store";
 
 export class NotFound extends Error {}
 
@@ -62,11 +62,18 @@ function freezeSent(job: Job, now: string) {
   else delete job.sent;
 }
 
+/** Lengths are limited as in real addresses, so that a long run of odd characters does not take long to read. */
+const EMAIL = /[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}/;
+const AUTOMATIC_NAME = /^(notifications?|jobs?|mailer|system|powiadomienia)\b|no-?reply|do-?not-?reply/i;
+const RECRUITING_SYSTEM = /^(greenhouse|lever|workable|teamtailor|smartrecruiters|recruitee|personio|erecruiter|linkedin|pracuj)\b/i;
+
 /** "Anna Nowak <anna@acme.pl>" → the recruiter's name and address; undefined for automatic senders. */
 export function contactFrom(from: string | undefined): Contact | undefined {
-  const email = from?.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/)?.[0];
-  if (!email || /^(no-?reply|do-?not-?reply|notifications?|jobs?|mailer|system|powiadomienia)\b|no-?reply|@(.*\.)?(greenhouse|lever|workable|teamtailor|smartrecruiters|recruitee|personio|erecruiter|linkedin|pracuj)\b/i.test(email)) return undefined;
-  const name = from!.replace(/<.*$/, "").replace(/["']/g, "").trim();
+  const email = from?.match(EMAIL)?.[0];
+  if (!email) return undefined;
+  const [local, domain] = email.split("@");
+  if (AUTOMATIC_NAME.test(local) || domain.split(".").some((part) => RECRUITING_SYSTEM.test(part))) return undefined;
+  const name = from!.split("<")[0].replace(/["']/g, "").trim();
   return { email, ...(name && !name.includes("@") && { name }) };
 }
 
@@ -75,7 +82,7 @@ const NOT_RECRUITING = /^(iod|iodo|odo|dpo|rodo|gdpr|privacy|dane|daneosobowe|oc
 
 /** The address the offer itself gives for applications or questions, if any. */
 export function contactInText(text: string): Contact | undefined {
-  const email = [...text.matchAll(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g)].map((m) => m[0]).find((e) => !NOT_RECRUITING.test(e.split("@")[0]));
+  const email = [...text.matchAll(new RegExp(EMAIL.source, "g"))].map((m) => m[0]).find((e) => !NOT_RECRUITING.test(e.split("@")[0]));
   return email ? { email } : undefined;
 }
 
@@ -169,7 +176,7 @@ export function applyPatch(job: Job, patch: JobPatch, now = new Date().toISOStri
 export function patchJobs(ids: string[], patch: JobPatch): Promise<Job[]> {
   return updateDb((db) => {
     return ids.map((id) => {
-      const job = db.jobs[id];
+      const job = jobIn(db, id);
       if (!job) throw new NotFound(`Nie ma oferty o id "${id}".`);
       applyPatch(job, patch);
       return job;
@@ -179,7 +186,7 @@ export function patchJobs(ids: string[], patch: JobPatch): Promise<Job[]> {
 
 /** The job with its full description, fetched from the portal the first time. */
 export async function jobWithDescription(id: string): Promise<Job> {
-  const job = readDb().jobs[id];
+  const job = jobIn(readDb(), id);
   if (!job) throw new NotFound(`Nie ma oferty o id "${id}".`);
   if (job.description) return job;
   let description: string;
@@ -189,7 +196,7 @@ export async function jobWithDescription(id: string): Promise<Job> {
     return { ...job, description: `(Nie udało się pobrać opisu: ${(e as Error).message}. Otwórz ${job.url})` };
   }
   return updateDb((db) => {
-    const j = db.jobs[id];
+    const j = jobIn(db, id);
     if (!j) throw new NotFound(`Nie ma oferty o id "${id}".`);
     j.description = description;
     j.salaries = completeFromText(j.salaries, description);
@@ -215,7 +222,7 @@ export function rateJobs(ratings: RatingInput[]): Promise<Job[]> {
   const cvHash = readProfile().cv?.hash;
   return updateDb((db) =>
     ratings.map((r) => {
-      const job = db.jobs[r.job_id];
+      const job = jobIn(db, r.job_id);
       if (!job) throw new NotFound(`Nie ma oferty o id "${r.job_id}".`);
       const score = Math.max(0, Math.min(100, Math.round(r.score)));
       const fit: Fit = {
@@ -308,7 +315,7 @@ function eventPatch(e: EventInput, job: Job): JobPatch {
 export function logEvents(events: EventInput[], checkedUntil?: string, by: JobEvent["by"] = "claude"): Promise<Job[]> {
   return updateDb((db) => {
     const changed = events.map((e) => {
-      const job = db.jobs[e.job_id];
+      const job = jobIn(db, e.job_id);
       if (!job) throw new NotFound(`Nie ma oferty o id "${e.job_id}".`);
       const at = e.at ? new Date(e.at).toISOString() : new Date().toISOString();
       if (job.events?.some((x) => isRepeated(x, e, at))) return job;
@@ -338,7 +345,7 @@ export function logEvents(events: EventInput[], checkedUntil?: string, by: JobEv
 export function savePackage(jobId: string, docs: Partial<Record<"cv" | "letter" | "answers" | "message", string>>, language?: AppDoc["language"], variant?: string, keywords?: string[]): Promise<Job> {
   const cvHash = readProfile().cv?.hash;
   return updateDb((db) => {
-    const job = db.jobs[jobId];
+    const job = jobIn(db, jobId);
     if (!job) throw new NotFound(`Nie ma oferty o id "${jobId}".`);
     const now = new Date().toISOString();
     for (const kind of ["cv", "letter", "answers", "message"] as const) {
@@ -360,7 +367,7 @@ export function savePackage(jobId: string, docs: Partial<Record<"cv" | "letter" 
 export function saveDocument(jobId: string, kind: DocKind, markdown: string, language?: AppDoc["language"], byClaude = false): Promise<Job> {
   const current = byClaude ? readProfile().cv?.hash : undefined;
   return updateDb((db) => {
-    const job = db.jobs[jobId];
+    const job = jobIn(db, jobId);
     if (!job) throw new NotFound(`Nie ma oferty o id "${jobId}".`);
     const text = markdown.trim();
     const docs = { ...job.documents };

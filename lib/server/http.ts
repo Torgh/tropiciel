@@ -1,12 +1,18 @@
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36";
 
-export async function fetchText(url: string, init: RequestInit = {}, timeoutMs = 20_000): Promise<string> {
+/** `next` (with `redirect: "manual"`): receives where the address redirects to, instead of an error. */
+export async function fetchText(url: string, init: RequestInit = {}, timeoutMs = 20_000, next?: { to?: string }): Promise<string> {
   const res = await fetch(url, {
     ...init,
     headers: { "User-Agent": UA, "Accept-Language": "pl-PL,pl;q=0.9,en;q=0.8", ...init.headers },
     signal: AbortSignal.timeout(timeoutMs),
   });
+  const to = next && res.status >= 300 && res.status < 400 && res.headers.get("location");
+  if (to) {
+    next.to = to;
+    return "";
+  }
   if (!res.ok) throw new Error(`HTTP ${res.status} z ${new URL(url).host}`);
   return res.text();
 }
@@ -33,11 +39,19 @@ export function decodeEntities(s: string): string {
   });
 }
 
+/** Without scripts, styles and drawings. Again until nothing changes: what is left around one cut out can form another. */
+function dropCode(html: string): string {
+  for (let before = ""; before !== html; ) {
+    before = html;
+    html = html.replace(/<(script|style|noscript|svg)\b[\s\S]*?<\/\1\b[^>]*>/gi, "");
+  }
+  return html;
+}
+
 /** Readable plain text from HTML: keeps paragraphs and list items, drops scripts and styles. */
 export function htmlToText(html: string): string {
   return decodeEntities(
-    html
-      .replace(/<(script|style|noscript|svg)[\s\S]*?<\/\1>/gi, "")
+    dropCode(html)
       .replace(/<li[^>]*>/gi, "\n• ")
       .replace(/<(br|\/p|\/div|\/h\d|\/li|\/ul|\/ol|\/tr)[^>]*>/gi, "\n")
       .replace(/<[^>]+>/g, " "),
