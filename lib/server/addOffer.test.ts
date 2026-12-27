@@ -20,7 +20,7 @@ beforeEach(() => {
   asked = [];
   vi.stubGlobal("fetch", async (url: string) => {
     asked.push(String(url));
-    return new URL(url).hostname.endsWith("example.com") ? new Response(page()) : new Response("", { status: 404 });
+    return /^([a-z]+\.)?example\.com$/.test(new URL(url).hostname) ? new Response(page()) : new Response("", { status: 404 });
   });
 });
 afterEach(() => {
