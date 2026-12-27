@@ -24,7 +24,7 @@ import { checkOffers } from "../lib/server/alive";
 import { addJobs, restoreSkipped, scan } from "../lib/server/ingest";
 import { jobWithDescription, logEvents, patchJobs, rateJobs, refilterInbox, saveCompany, saveDocument, savePackage, saveLearningPlan } from "../lib/server/jobOps";
 import { linkedInJobId, offerFromLink, searchLink } from "../lib/server/sources";
-import { readDb, readProfile, readSkipped, updateProfile } from "../lib/server/store";
+import { jobIn, readDb, readProfile, readSkipped, updateProfile } from "../lib/server/store";
 import {
   CHANNEL_LABEL,
   CHANNELS,
@@ -1082,7 +1082,7 @@ server.registerTool(
     },
   },
   tool(async ({ job_id, kind, sent }: { job_id: string; kind: (typeof DOC_KINDS)[number]; sent?: boolean }) => {
-    const job = readDb().jobs[job_id];
+    const job = jobIn(readDb(), job_id);
     if (!job) throw new Error(`Nie ma oferty o id "${job_id}".`);
     const doc = (sent ? job.sent?.documents : job.documents)?.[kind];
     return doc ? `${DOC_LABEL[kind]} (zmieniony ${doc.updatedAt.slice(0, 16).replace("T", " ")}):\n\n${doc.markdown}` : `Brak dokumentu ${DOC_LABEL[kind]} dla tej oferty.`;

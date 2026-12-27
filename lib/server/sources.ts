@@ -2,6 +2,7 @@ import { careersApi, fold, seniorityFrom, workModeFrom } from "../jobs";
 import { parseSalaryText } from "../salary";
 import type { Contract, Job, JobInput, Period, Profile, Salary, SourceId, TargetCompany, WorkMode } from "../types";
 import { decodeEntities, fetchJson, fetchText, htmlToText, pause, redirectOf } from "./http";
+import { fetchPage } from "./publicPage";
 
 export interface SearchOptions {
   since: Date;
@@ -436,7 +437,7 @@ export async function offerFromLink(raw: string): Promise<LinkResult> {
     if (BLOCKED_HOSTS.test(u.hostname)) return fail("ten portal blokuje automatyczne pobieranie – wyślij zrzut ekranu oferty");
     u.hash = "";
     const source = sourceOf(u.href);
-    const posting = ldPosting(await fetchText(u.href));
+    const posting = ldPosting(await fetchPage(u.href));
     const job = posting && offerFromLd(posting, u.href, source);
     return job ? { ok: true, job } : fail("strona nie podaje danych oferty – wyślij zrzut ekranu");
   } catch (e) {
@@ -448,7 +449,7 @@ export async function offerFromLink(raw: string): Promise<LinkResult> {
 
 /** Description from a job page: the schema.org JobPosting most portals embed, else the page text. */
 export async function pageDescription(url: string): Promise<string> {
-  const html = await fetchText(url);
+  const html = await fetchPage(url);
   const posting = ldPosting(html);
   if (posting?.description) return htmlToText(String(posting.description));
   const main = html.match(/<main[\s\S]*?<\/main>/i)?.[0] ?? html.match(/<body[\s\S]*<\/body>/i)?.[0] ?? html;
@@ -536,7 +537,7 @@ export async function offerState(source: SourceId, url: string): Promise<OfferSt
     }, gone);
   }
   // Himalayas refuses requests for single offers, so it is not asked either.
-  if (source === "careers" || source === "remotive") return fetchText(url).then(() => undefined, gone);
+  if (source === "careers" || source === "remotive") return fetchPage(url).then(() => undefined, gone);
   return undefined;
 }
 

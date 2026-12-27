@@ -2,7 +2,7 @@ import { SOURCE_LABEL, type Job, type SourceId } from "../types";
 import { pause } from "./http";
 import { applyPatch } from "./jobOps";
 import { offerState, type OfferState } from "./sources";
-import { readDb, updateDb } from "./store";
+import { jobIn, readDb, updateDb } from "./store";
 
 const BEFORE_SENDING = new Set(["new", "interesting", "applying"]);
 const MAX_CHECKS = 80;
@@ -60,7 +60,7 @@ export async function checkOffers(ids?: string[], now = Date.now()): Promise<Ali
   const gone = await updateDb((db) => {
     const out: Job[] = [];
     for (const [id, list] of states) {
-      const job = db.jobs[id];
+      const job = jobIn(db, id);
       if (!job || !BEFORE_SENDING.has(job.status)) continue;
       const live = list.filter((s) => s.live);
       if (live.length) {

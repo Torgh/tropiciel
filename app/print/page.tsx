@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Markdown } from "@/components/Markdown";
 import { isCompact } from "@/lib/cvCheck";
 import { docTitle } from "@/lib/docName";
-import { readDb } from "@/lib/server/store";
+import { jobIn, readDb } from "@/lib/server/store";
 import { DOC_KINDS, type DocKind } from "@/lib/types";
 import { PrintBar } from "./PrintBar";
 
@@ -10,7 +10,7 @@ type Search = Promise<{ id?: string; doc?: string; sent?: string }>;
 
 function load(id?: string, doc?: string, sent?: string) {
   const kind = DOC_KINDS.includes(doc as DocKind) ? (doc as DocKind) : "cv";
-  const job = id ? readDb().jobs[id] : undefined;
+  const job = id ? jobIn(readDb(), id) : undefined;
   return { job, kind, md: (sent ? job?.sent?.documents : job?.documents)?.[kind]?.markdown };
 }
 

@@ -2,7 +2,7 @@ import { REFRESH_CV } from "../cvCheck";
 import type { Job } from "../types";
 import { runClaude } from "./claude";
 import { NotFound } from "./jobOps";
-import { readDb, readProfile, updateDb } from "./store";
+import { jobIn, readDb, readProfile, updateDb } from "./store";
 
 /** "Dopasuj CV" on the board: Claude prepares the package of one offer in the background, one offer at a time. */
 
@@ -62,7 +62,7 @@ export function startRevision(id: string, instruction: string, claude: typeof ru
   if (!readProfile().cv) throw new Error("Najpierw wgraj swoje CV w Ustawieniach.");
   const text = instruction.replace(/\s+/g, " ").trim().slice(0, MAX_INSTRUCTION);
   if (!text) throw new Error("Napisz, co poprawić.");
-  const job = readDb().jobs[id];
+  const job = jobIn(readDb(), id);
   if (!job) throw new NotFound(`Nie ma oferty o id "${id}".`);
   if (!job.documents?.cv) throw new Error("Ta oferta nie ma jeszcze dopasowanego CV.");
   if (isTailoring(id)) throw new Error("Claude już pracuje nad tym CV.");
@@ -75,7 +75,7 @@ export function startRevision(id: string, instruction: string, claude: typeof ru
 export function restorePreviousCv(id: string): Promise<Job> {
   if (isTailoring(id)) throw new Error("Claude właśnie pracuje nad tym CV. Poczekaj, aż skończy.");
   return updateDb((db) => {
-    const job = db.jobs[id];
+    const job = jobIn(db, id);
     if (!job?.previousCv) throw new NotFound("Nie ma poprzedniej wersji CV.");
     const current = job.documents?.cv;
     job.documents = { ...job.documents, cv: { ...job.previousCv, updatedAt: new Date().toISOString() } };
@@ -113,17 +113,17 @@ async function work(claude: typeof runClaude) {
       put(id, "running");
       try {
         const { instruction } = q.states.get(id)!;
-        const before = readDb().jobs[id]?.documents?.cv;
+        const before = jobIn(readDb(), id)?.documents?.cv;
         let changed = false;
         try {
           await (instruction ? claude(revisePrompt(id, instruction), REVISE_TOOLS, TAILOR_MS) : claude(tailorPrompt({ id }), TAILOR_TOOLS, TAILOR_MS));
         } finally {
           // Also after a timeout: what was saved by then can be taken back.
-          const now = readDb().jobs[id]?.documents?.cv;
+          const now = jobIn(readDb(), id)?.documents?.cv;
           changed = !!now && now.markdown !== before?.markdown;
           if (changed && before) {
             await updateDb((db) => {
-              const job = db.jobs[id];
+              const job = jobIn(db, id);
               if (!job?.documents?.cv) return;
               job.previousCv = before;
               if (instruction !== REFRESH_CV && before.cvHash) job.documents.cv.cvHash = before.cvHash;

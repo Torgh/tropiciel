@@ -5,7 +5,7 @@ import { markdownToText } from "@/lib/markdown";
 import { markdownToDocx } from "@/lib/server/docx";
 import { NotFound, saveDocument } from "@/lib/server/jobOps";
 import { handle } from "@/lib/server/route";
-import { readDb } from "@/lib/server/store";
+import { jobIn, readDb } from "@/lib/server/store";
 import { isTailoring } from "@/lib/server/tailor";
 import { DOC_KINDS, type DocKind } from "@/lib/types";
 
@@ -18,7 +18,7 @@ function kindOf(v: unknown): DocKind {
 export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams;
   try {
-    const job = readDb().jobs[q.get("id") ?? ""];
+    const job = jobIn(readDb(), q.get("id") ?? "");
     const kind = kindOf(q.get("doc"));
     const doc = (q.get("sent") ? job?.sent?.documents : job?.documents)?.[kind];
     if (!job || !doc) throw new NotFound("Ta oferta nie ma jeszcze takiego dokumentu.");

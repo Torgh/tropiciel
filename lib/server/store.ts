@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { DEFAULT_PROFILE, type Db, type Profile, type SkippedOffer } from "../types";
+import { DEFAULT_PROFILE, type Db, type Job, type Profile, type SkippedOffer } from "../types";
 
 /**
  * Everything lives in one folder (TROPICIEL_HOME, ~/.tropiciel by default), outside the repo:
@@ -135,6 +135,12 @@ const emptyDb = (): Db => ({ version: 0, jobs: {}, scans: [] });
 
 export function readDb(): Db {
   return readJson<Db>("jobs.json", emptyDb());
+}
+
+/** An offer by its id, which comes from outside: "__proto__" and the like are not offers. */
+export function jobIn(db: Db, id: string): Job | undefined {
+  if (id === "__proto__" || !Object.hasOwn(db.jobs, id)) return undefined;
+  return db.jobs[id];
 }
 
 /** Read-modify-write under the lock. `fn` changes the db in place and may return a result. */
