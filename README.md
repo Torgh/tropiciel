@@ -1,4 +1,4 @@
-<h1><img src="public/icon.svg" alt="" width="44" height="44" align="top"> Tropiciel <a href="https://github.com/sponsors/Torgh"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/sponsor-dark.svg"><img src="docs/sponsor.svg" alt="Wesprzyj Tropiciela" width="96" height="28" align="right"></picture></a></h1>
+<h1><img src="public/icon.svg" alt="" width="44" height="44" align="top"> Tropiciel </h1>
 
 **Szukaj pracy z planem, a nie w dwudziestu otwartych kartach.** Oferty z wielu miejsc trafiają na jedną tablicę, a Claude ocenia je względem Twojego CV, przygotowuje dokumenty i pilnuje, komu trzeba odpisać.
 
@@ -104,10 +104,6 @@ Nie wystawiaj tej aplikacji do internetu w obecnej postaci. Znalazłeś(-aś) lu
 ## Zastrzeżenia
 
 Kwoty na rękę to **szacunek według przepisów na 2026 r.**, bez ulg i wspólnego rozliczenia. Nie zastępują rozmowy z księgową lub księgowym. Ocena dopasowania i dokumenty od Claude mogą zawierać błędy, więc przeczytaj je przed wysłaniem.
-
-## Wesprzyj Tropiciela
-
-Tropiciel jest darmowy i otwarty. Jeśli pomógł Ci znaleźć pracę, możesz [wesprzeć jego rozwój](https://github.com/sponsors/Torgh). Pomaga też gwiazdka albo [zgłoszenie błędu](https://github.com/Torgh/tropiciel/issues).
 
 ## Licencja
 
