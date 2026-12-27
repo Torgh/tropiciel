@@ -1,0 +1,21 @@
+name: Pomysł
+description: Coś, co Tropiciel mógłby robić
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Co chcesz osiągnąć?
+      description: Sytuacja przy szukaniu pracy i to, czego w niej brakuje.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Jak mogłoby to działać?
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Pomoc
+      options:
+        - label: Chcę to zrobić samodzielnie

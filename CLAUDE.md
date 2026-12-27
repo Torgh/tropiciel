@@ -54,9 +54,13 @@ Formerly JobDeck: `JOBDECK_HOME`, `~/.jobdeck` and the old localStorage keys are
 - Follow-ups: `lib/followup.ts` (when due, max 2 reminders, gender-neutral PL/EN template; `follow_up` event).
   Interview prep is doc kind `prep`. Negotiation figures: `negotiation()` in `lib/insights.ts` (+ `job.offered`).
   Learning plan from Claude (`save_learning_plan`) in `db.learningPlan`, shown on `/insights`.
+- `proxy.ts` → `lib/localRequest.ts`: every page and route answers only requests addressed to localhost, and changes only from
+  the board's own pages. A new route needs nothing more; one that costs the user something also uses `fromBoard`.
 - CI: `.github/workflows/ci.yml` runs the same steps as `bun run check` on every PR and push to main (Bun pinned
-  to the local version); Dependabot weekly. PRs target `main`; GitHub deletes the branch after merge. The repo is
-  public; ruleset `protect-main` (as in TripDeck): `main` only via PR with the CI check green, no force-push or
-  deletion (admins may bypass).
+  to the local version), the tests on Windows, dependency review and links; `codeql.yml` scans the code. Changes to documents
+  only skip the rest. Actions are pinned to a commit SHA (the repo requires it); Dependabot weekly.
+  `.githooks` (set by `bun install`) stop secrets from `.env.local`. PRs target `main`; GitHub deletes the branch after merge. The repo is
+  public; ruleset `protect-main` (as in TripDeck): `main` only via PR with the CI and CodeQL checks green, no force-push or
+  deletion (admins may bypass only in a PR). Job names are required checks: rename one only together with the ruleset.
 - `updateDb` / `updateProfile` keep earlier versions in `kopie/` (`snapshot` in `lib/server/store.ts`, `bun run restore`).
 - `bun run check` before committing. Personal data (CV, offers) never goes into the repo.
