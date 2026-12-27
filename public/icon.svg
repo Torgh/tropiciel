@@ -1,21 +1,40 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#818cf8"/><stop offset=".5" stop-color="#4f46e5"/><stop offset="1" stop-color="#1e1b4b"/></linearGradient>
     <clipPath id="tile"><rect width="512" height="512" rx="112"/></clipPath>
+    <clipPath id="face"><path d="M256 54c84 0 122 60 138 160 20 60 24 90 14 132-16 70-80 112-152 112S120 416 104 346c-10-42-6-72 14-132C134 114 172 54 256 54z"/></clipPath>
   </defs>
   <g id="background" clip-path="url(#tile)">
-    <rect width="512" height="512" fill="url(#bg)"/>
+    <rect width="512" height="512" fill="#4f46e5"/>
   </g>
   <g id="artwork">
-    <!-- Target: the job you are after. -->
-    <circle cx="288" cy="232" r="150" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="30"/>
-    <circle cx="288" cy="232" r="92" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="30"/>
-    <!-- The trail: round dots from the start point, like the route on the TripDeck logo. -->
-    <path d="M108 424C116 336 206 356 246 284" stroke="#fff" stroke-width="20" fill="none" stroke-linecap="round" stroke-dasharray="1 36"/>
-    <circle cx="108" cy="424" r="26" fill="#fff"/>
-    <!-- The pin in the bullseye (TripDeck's pin). -->
-    <ellipse cx="288" cy="234" rx="32" ry="12" fill="#1e1b4b" opacity=".35"/>
-    <path d="M288 232c0 0-56-56-56-96a56 56 0 0 1 112 0c0 40-56 96-56 96z" fill="#f97316"/>
-    <circle cx="288" cy="136" r="21" fill="#fff"/>
+    <!-- The offer the basset has tracked down, under its paw. -->
+    <g transform="translate(116 372) rotate(-14)">
+      <rect x="-58" y="-76" width="116" height="152" rx="18" fill="#eef0ff"/>
+      <path d="M-30-38h60M-30-6h60M-30 26h34" stroke="#4f46e5" stroke-width="15" stroke-linecap="round"/>
+    </g>
+    <g transform="translate(66 46) scale(.84)">
+      <!-- Body, sitting sideways: tail, back, chest with front legs, thigh, hind paw. -->
+      <path d="M396 452C452 456 478 420 462 366" fill="none" stroke="#9a3412" stroke-width="24" stroke-linecap="round"/>
+      <path d="M150 250H300C376 268 432 350 432 424c0 34-14 48-42 48H200z" fill="#f97316"/>
+      <path d="M136 270H270C266 320 264 360 264 440H156z" fill="#fff"/>
+      <path d="M152 330h52v142h-64a20 20 0 0 1-4-38l16-6zM212 330h52v142h-64a20 20 0 0 1-4-38l16-6z" fill="#fff"/>
+      <path d="M208 370v64" stroke="#a5b4fc" stroke-width="8" stroke-linecap="round"/>
+      <path d="M300 472C286 400 316 352 364 352c44 0 68 34 68 76 0 30-14 44-42 44z" fill="#9a3412"/>
+      <path d="M276 472a26 26 0 0 1 26-28h62a28 28 0 0 1 28 28z" fill="#fff"/>
+      <!-- Head: the same drawing as in favicon.svg. -->
+      <g transform="translate(38 -10) scale(.66)">
+        <path d="M186 92C84 40 8 190 24 356c8 84 86 96 102 18 12-70 26-130 84-170zM326 92C428 40 504 190 488 356c-8 84-86 96-102 18-12-70-26-130-84-170z" fill="#9a3412"/>
+        <g clip-path="url(#face)">
+          <rect width="512" height="512" fill="#fff"/>
+          <path d="M80 40H232C240 110 226 170 180 214L90 250zM432 40H280C272 110 286 170 332 214L422 250z" fill="#f97316"/>
+        </g>
+        <circle cx="208" cy="146" r="18" fill="#1e1b4b"/>
+        <circle cx="304" cy="146" r="18" fill="#1e1b4b"/>
+        <path d="M180 136q14-22 42-24M332 136q-14-22-42-24" fill="none" stroke="#9a3412" stroke-width="13" stroke-linecap="round"/>
+        <path d="M256 190c94 0 148 36 148 94 0 72-76 126-148 126s-148-54-148-126c0-58 54-94 148-94z" fill="#1e1b4b"/>
+        <path d="M178 228q34-14 74-14" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="16" stroke-linecap="round"/>
+        <path d="M146 286c2 44 40 62 74 40M366 286c-2 44-40 62-74 40" fill="none" stroke="#f97316" stroke-width="24" stroke-linecap="round"/>
+      </g>
+    </g>
   </g>
 </svg>
