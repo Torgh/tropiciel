@@ -104,10 +104,6 @@ Nie wystawiaj tej aplikacji do internetu w obecnej postaci.
 
 Kwoty na rękę to **szacunek według przepisów na 2026 r.**, bez ulg i wspólnego rozliczenia. Nie zastępują rozmowy z księgową lub księgowym. Ocena dopasowania i dokumenty od Claude mogą zawierać błędy, więc przeczytaj je przed wysłaniem.
 
-## Wesprzyj Tropiciela
-
-Tropiciel jest darmowy i otwarty. Jeśli pomógł Ci znaleźć pracę, możesz [wesprzeć jego rozwój](https://github.com/sponsors/Torgh). Pomaga też gwiazdka albo [zgłoszenie błędu](https://github.com/Torgh/tropiciel/issues).
-
 ## Licencja
 
 Copyright © 2026 Krzysztof Liszankowski
