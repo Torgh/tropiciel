@@ -39,14 +39,18 @@ export function Calculator() {
   const [commuting, setCommuting] = useState(false);
   const [s, setS] = useState<B2bSettings>(paySettings());
   const [saved, setSaved] = useState<string>();
+  /** Until the saved settings are read, saving would replace them with the defaults. */
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState<string>();
 
   useEffect(() => {
     api<ProfileView>("/api/profile")
       .then((p) => {
         setS(paySettings(p.pay));
         setCommuting(!!p.pay?.commuting);
+        setReady(true);
       })
-      .catch(() => undefined);
+      .catch((e) => setError(`Nie udało się wczytać Twoich ustawień, odśwież stronę. ${(e as Error).message}`));
   }, []);
 
   const set = <K extends keyof B2bSettings>(k: K, v: B2bSettings[K]) => {
@@ -55,8 +59,14 @@ export function Calculator() {
   };
 
   const save = async () => {
-    await api("/api/profile", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pay: { ...s, commuting } }) });
-    setSaved("Zapisano – oferty pokazują teraz „na rękę” według tych ustawień.");
+    setSaved(undefined);
+    setError(undefined);
+    try {
+      await api("/api/profile", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pay: { ...s, commuting } }) });
+      setSaved("Zapisano – oferty pokazują teraz „na rękę” według tych ustawień.");
+    } catch (e) {
+      setError(`Nie zapisano ustawień. ${(e as Error).message}`);
+    }
   };
 
   const uopRes = uopNet(uop, { commuting });
@@ -156,10 +166,19 @@ export function Calculator() {
             </div>
           </div>
           <div className="actions-row">
-            <button className="btn primary" onClick={save}>
+            <button className="btn primary" onClick={save} disabled={!ready}>
               Zapisz jako moje ustawienia
             </button>
-            {saved && <span className="ok small">{saved}</span>}
+            {saved && (
+              <span className="ok small" role="status">
+                {saved}
+              </span>
+            )}
+            {error && (
+              <span className="error small" role="alert">
+                {error}
+              </span>
+            )}
           </div>
         </div>
 

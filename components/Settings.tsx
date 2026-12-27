@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { agoTime, splitList } from "@/lib/format";
 import { citiesFor } from "@/lib/jobs";
 import {
@@ -106,7 +106,6 @@ export function Settings() {
   const [uploading, setUploading] = useState(false);
   const [over, setOver] = useState(false);
   const [showCv, setShowCv] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     api<ProfileView>("/api/profile")
@@ -196,9 +195,8 @@ export function Settings() {
         <div className="panel" id="cv">
           <h2>Twoje CV</h2>
           <p className="hint">Claude porównuje każdą ofertę z treścią CV. Najlepiej PDF z tekstem (nie skan) albo DOCX. Plik zostaje lokalnie na Twoim komputerze.</p>
-          <div
+          <label
             className={`dropzone${over ? " over" : ""}`}
-            onClick={() => fileInput.current?.click()}
             onDragOver={(e) => {
               e.preventDefault();
               setOver(true);
@@ -217,17 +215,16 @@ export function Settings() {
                 ? `📄 ${profile.cv.fileName} · ${profile.cv.chars} znaków · wgrane ${agoTime(profile.cv.uploadedAt)}. Upuść nowy plik, żeby podmienić.`
                 : "Upuść tu CV (PDF, DOCX, TXT, MD) albo kliknij, żeby wybrać plik"}
             <input
-              ref={fileInput}
               type="file"
               accept=".pdf,.docx,.txt,.md"
-              hidden
+              className="sr-only"
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f) upload(f);
                 e.target.value = "";
               }}
             />
-          </div>
+          </label>
           {profile.cv && (
             <>
               <button className="btn" style={{ marginTop: 8 }} onClick={() => setShowCv((v) => !v)}>

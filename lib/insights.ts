@@ -1,3 +1,4 @@
+import { localDay } from "./format";
 import { fold, matchedSkills, type SkillSource } from "./jobs";
 import { CHANNEL_LABEL, CHANNELS, DISMISS_REASONS, REJECT_REASONS, SENIORITIES, SOURCES, type Channel, type Contract, type DismissReason, type Job, type RejectReason, type Seniority, type SourceId } from "./types";
 
@@ -317,7 +318,9 @@ export function computeFunnel(jobs: Job[], now = Date.now()): Funnel {
     .filter((d): d is number => d != null && d >= 0)
     .sort((a, b) => a - b);
 
-  const weeks = Array.from({ length: 8 }, (_, i) => monday(now - (7 - i) * 7 * 86_400_000));
+  // Noon of the user's day, so that neither UTC nor a clock change moves it to another week.
+  const noon = Date.parse(`${localDay(new Date(now))}T12:00:00Z`);
+  const weeks = Array.from({ length: 8 }, (_, i) => monday(noon - (7 - i) * 7 * 86_400_000));
   const weekly = weeks.map((week) => ({
     week,
     applied: applied.filter((j) => j.appliedAt && monday(Date.parse(`${j.appliedAt}T12:00:00Z`)) === week).length,

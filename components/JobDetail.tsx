@@ -218,7 +218,7 @@ export function JobDetail({ job, jobs, mode, skills, cvHash, companies, pay, onU
             )}
           </>
         )}
-        <button className={`btn${job.starred ? " starred" : ""}`} onClick={() => onUpdate({ starred: !job.starred })} title="Wyróżnij">
+        <button className={`btn${job.starred ? " starred" : ""}`} onClick={() => onUpdate({ starred: !job.starred })} title="Wyróżnij" aria-label="Wyróżnij" aria-pressed={!!job.starred}>
           {job.starred ? "★" : "☆"}
         </button>
         {job.status === "new" && <TailorButton jobs={[job]} />}
@@ -460,7 +460,7 @@ function NextStep({ job, onUpdate }: { job: Job; onUpdate: Props["onUpdate"] }) 
     <section>
       <h4>Następny krok</h4>
       <div className="nextstep">
-        <input type="text" placeholder="np. Rozmowa techniczna, follow-up…" value={text} onChange={(e) => edit({ text: e.target.value })} onBlur={save} />
+        <input type="text" aria-label="Następny krok" placeholder="np. Rozmowa techniczna, follow-up…" value={text} onChange={(e) => edit({ text: e.target.value })} onBlur={save} />
         <input type="date" aria-label="Data" value={date} onChange={(e) => edit({ date: e.target.value })} onBlur={save} />
         <input type="time" aria-label="Godzina" value={time} disabled={!date} onChange={(e) => edit({ time: e.target.value })} onBlur={save} />
         {job.nextStep && !draft && (
@@ -533,7 +533,7 @@ function Notes({ job, onUpdate }: { job: Job; onUpdate: Props["onUpdate"] }) {
   return (
     <section>
       <h4>Notatki</h4>
-      <textarea rows={3} value={draft ?? job.notes ?? ""} onChange={(e) => setDraft(e.target.value)} onBlur={save} placeholder="Kontakt z rekruterem, wrażenia, pytania…" />
+      <textarea aria-label="Notatki" rows={3} value={draft ?? job.notes ?? ""} onChange={(e) => setDraft(e.target.value)} onBlur={save} placeholder="Kontakt z rekruterem, wrażenia, pytania…" />
     </section>
   );
 }

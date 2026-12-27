@@ -120,7 +120,7 @@ export function Inbox({ jobs, skills, cvHash, companies, pay, onUpdate, onReload
     <div className={`inbox${selectedId && selected ? " show-detail" : ""}`}>
       <div className="inbox-list">
         <div className="filters">
-          <input ref={search} type="search" placeholder="Szukaj…  /" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input ref={search} type="search" aria-label="Szukaj w Skrzynce" placeholder="Szukaj…  /" value={query} onChange={(e) => setQuery(e.target.value)} />
           <div className="filter-row">
             <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sortuj">
               <option value="best">Najlepsze</option>

@@ -70,7 +70,7 @@ export function Skipped() {
                     {r} ({n})
                   </button>
                 ))}
-                <input type="search" placeholder="Szukaj we wszystkich…" value={query} onChange={(e) => setQuery(e.target.value)} />
+                <input type="search" aria-label="Szukaj w odfiltrowanych" placeholder="Szukaj we wszystkich…" value={query} onChange={(e) => setQuery(e.target.value)} />
               </div>
               {shown.map((s) => (
                 <div key={s.key} className="task">

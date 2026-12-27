@@ -41,22 +41,27 @@ export interface UndoEntry {
  */
 export function useBoard() {
   const [data, setData] = useState<BoardData>();
-  const [error, setError] = useState<string>();
+  const [loadError, setLoadError] = useState<string>();
+  /** A change that was not saved: stays on screen until dismissed or until the next change is saved. */
+  const [saveError, setSaveError] = useState<string>();
   const [undo, setUndo] = useState<UndoEntry>();
   const pending = useRef(0);
+  /** The snapshot on screen; empty when the screen may differ from what is saved, so the next load brings it all. */
+  const tag = useRef("");
 
   const load = useCallback(async () => {
     if (pending.current) return;
     try {
-      const d = await api<BoardData>("/api/jobs");
-      setData((old) =>
-        old && old.version === d.version && JSON.stringify(old.profile) === JSON.stringify(d.profile) && old.mailCheckedAt === d.mailCheckedAt && old.now.slice(0, 10) === d.now.slice(0, 10)
-          ? old
-          : d,
-      );
-      setError(undefined);
+      const d = await api<BoardData | { unchanged: true }>(`/api/jobs?known=${tag.current}`);
+      // A change made meanwhile is newer than this answer; its own load follows.
+      if (pending.current) return;
+      if (!("unchanged" in d)) {
+        tag.current = d.tag;
+        setData(d);
+      }
+      setLoadError(undefined);
     } catch (e) {
-      setError((e as Error).message);
+      setLoadError((e as Error).message);
     }
   }, []);
 
@@ -72,15 +77,19 @@ export function useBoard() {
   }, [load]);
 
   const send = useCallback(
-    async (changes: { id: string; patch: JobUpdate }[]) => {
+    async (changes: { id: string; patch: JobUpdate }[]): Promise<boolean> => {
       setData((d) => d && { ...d, jobs: d.jobs.map((j) => ({ ...j, ...changes.find((c) => c.id === j.id)?.patch }) as Job) });
       pending.current++;
+      tag.current = "";
       try {
         for (const c of changes) {
           await api("/api/jobs", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [c.id], patch: c.patch }) });
         }
+        setSaveError(undefined);
+        return true;
       } catch (e) {
-        setError((e as Error).message);
+        setSaveError(`Nie zapisano zmiany. ${(e as Error).message}`);
+        return false;
       } finally {
         pending.current--;
         load();
@@ -91,7 +100,8 @@ export function useBoard() {
 
   /** Changes cards; with `undoLabel` the change can be taken back from the toast (or with Z). */
   const update = useCallback(
-    (ids: string[], patch: JobUpdate, undoLabel?: string) => {
+    async (ids: string[], patch: JobUpdate, undoLabel?: string) => {
+      let entry: UndoEntry | undefined;
       if (undoLabel && data) {
         const before = ids.map((id) => {
           const job = data.jobs.find((j) => j.id === id);
@@ -101,9 +111,12 @@ export function useBoard() {
         });
         // Also after dragging a card, where nothing asks first.
         const blanks = patch.status === "applied" ? data.jobs.filter((j) => ids.includes(j.id)).reduce((n, j) => n + blanksIn(j), 0) : 0;
-        setUndo({ label: blanks ? `${undoLabel}. Puste pola w dokumentach: ${blanks}` : undoLabel, before, dismissed: patch.status === "closed" && patch.closedReason === "not_for_me" ? ids : undefined, sent: patch.status === "applied" ? ids.filter((id) => !data.jobs.find((j) => j.id === id)?.channel) : undefined });
+        entry = { label: blanks ? `${undoLabel}. Puste pola w dokumentach: ${blanks}` : undoLabel, before, dismissed: patch.status === "closed" && patch.closedReason === "not_for_me" ? ids : undefined, sent: patch.status === "applied" ? ids.filter((id) => !data.jobs.find((j) => j.id === id)?.channel) : undefined };
+        setUndo(entry);
       }
-      return send(ids.map((id) => ({ id, patch })));
+      const saved = await send(ids.map((id) => ({ id, patch })));
+      // Nothing to take back from one card; with several, some may have been saved.
+      if (!saved && ids.length === 1) setUndo((u) => (u === entry ? undefined : u));
     },
     [data, send],
   );
@@ -114,7 +127,12 @@ export function useBoard() {
     send(undo.before);
   }, [undo, send]);
 
-  return { data, error, setError, load, update, undo, undoLast, dismissUndo: () => setUndo(undefined) };
+  const dismissError = () => {
+    setLoadError(undefined);
+    setSaveError(undefined);
+  };
+
+  return { data, error: saveError ?? loadError, dismissError, load, update, undo, undoLast, dismissUndo: () => setUndo(undefined) };
 }
 
 export function saveOnboarding(onboarding: NonNullable<BoardData["profile"]["onboarding"]>) {

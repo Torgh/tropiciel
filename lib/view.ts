@@ -3,7 +3,8 @@ import type { Todo } from "./jobs";
 
 /** What the board polls: jobs without their long descriptions, plus profile facts it needs. */
 export interface BoardData {
-  version: number;
+  /** Names this snapshot: the board sends it back and gets the data only when something changed. */
+  tag: string;
   /** Server time of this snapshot, so the UI renders without reading the clock. */
   now: string;
   jobs: Job[];

@@ -1,3 +1,4 @@
+import { localDay } from "./format";
 import { allSteps } from "./steps";
 import type { Job } from "./types";
 
@@ -28,7 +29,7 @@ const COMPANY_KINDS = new Set(["reply", "interview_invite", "task"]);
 export function followUpState(job: Pick<Job, "status" | "statusChangedAt" | "appliedAt" | "events" | "nextStep" | "moreSteps">, now = Date.now()): FollowUpState | undefined {
   if (job.status !== "applied" && job.status !== "interview") return undefined;
   const contacts = (job.events ?? []).filter((e) => CONTACT_KINDS.has(e.kind));
-  const today = new Date(now).toISOString().slice(0, 10);
+  const today = localDay(new Date(now));
   // A step whose day has passed (the interview took place) no longer holds the reminder back.
   const steps = allSteps(job);
   const past = steps.findLast((s) => s.date && s.date < today)?.date;

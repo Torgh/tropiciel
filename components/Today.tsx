@@ -75,7 +75,8 @@ export function Today({
   onUpdate: (ids: string[], patch: JobUpdate, undoLabel?: string) => void;
   onReload: () => void;
 }) {
-  const [now] = useState(() => Date.parse(data.now));
+  // From the data, not from when the page was opened: it may stay open overnight.
+  const now = Date.parse(data.now);
   const [showRest, setShowRest] = useState(false);
   const jobs = data.jobs;
   const router = useRouter();

@@ -4,7 +4,7 @@ import { DndContext, PointerSensor, TouchSensor, useDraggable, useDroppable, use
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { followUpState } from "@/lib/followup";
-import { ago } from "@/lib/format";
+import { ago, localDay } from "@/lib/format";
 import { compareJobs, companyResearch, staleness, type SkillSource, techMatch } from "@/lib/jobs";
 import { bestOnHand, formatOnHand, type B2bSettings } from "@/lib/pay";
 import { formatSalary } from "@/lib/salary";
@@ -29,6 +29,8 @@ const HINT: Partial<Record<Status, string>> = {
 
 interface Props {
   jobs: Job[];
+  /** Server time of the data: moves on when the board stays open overnight. */
+  now: number;
   skills?: SkillSource;
   cvHash?: string;
   companies: Record<string, CompanyInfo>;
@@ -40,7 +42,7 @@ interface Props {
 }
 
 /** The applications in progress as a kanban, with the open card beside it. */
-export function Pipeline({ jobs, skills, cvHash, companies, pay, onUpdate, onReload, openId, onOpen }: Props) {
+export function Pipeline({ jobs, now, skills, cvHash, companies, pay, onUpdate, onReload, openId, onOpen }: Props) {
   const [showClosed, setShowClosed] = useState(false);
   const [layout, setLayout] = useState<"list" | "kanban">("list");
   useEffect(() => {
@@ -111,7 +113,7 @@ export function Pipeline({ jobs, skills, cvHash, companies, pay, onUpdate, onRel
           </span>
         </div>
         {layout === "list" ? (
-          <StageList jobs={jobs} stages={showClosed ? [...GROUPS, "closed"] : GROUPS} openId={openId} onOpen={openCard} pay={pay} />
+          <StageList jobs={jobs} now={now} stages={showClosed ? [...GROUPS, "closed"] : GROUPS} openId={openId} onOpen={openCard} pay={pay} />
         ) : (
           <DndContext sensors={sensors} onDragEnd={onDragEnd}>
             <div className="columns">
@@ -164,7 +166,7 @@ function Column({ status, jobs, openId, onOpen, companies }: { status: Status; j
 function Card({ job, selected, onOpen, researched }: { job: Job; selected: boolean; onOpen: (id: string) => void; researched: boolean }) {
   const { attributes, listeners, setNodeRef, isDragging, transform } = useDraggable({ id: job.id });
   const style = transform ? { transform: `translate(${transform.x}px, ${transform.y}px)`, zIndex: 20, position: "relative" as const } : undefined;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDay();
   return (
     <button ref={setNodeRef} style={style} {...listeners} {...attributes} className={`card${isDragging ? " dragging" : ""}${selected ? " selected" : ""}`} onClick={() => onOpen(job.id)}>
       <div className="card-top">
@@ -217,7 +219,7 @@ const GROUP_DOT: Record<Status, string> = {
 
 /** What the row should say next: the planned step, or what needs attention, or where it stands. */
 function rowStep(job: Job, now: number): { text: string; tone: "info" | "warn" | "calm" } {
-  const today = new Date(now).toISOString().slice(0, 10);
+  const today = localDay(new Date(now));
   if (job.status === "interview" && job.nextStep?.date && job.nextStep.date < today && !isTask(job.nextStep)) {
     return followUpState(job, now)?.due ? { text: "Cisza po rozmowie · zapytaj o decyzję", tone: "warn" } : { text: "Po rozmowie · zapisz, jak poszło", tone: "warn" };
   }
@@ -244,8 +246,7 @@ function rowStep(job: Job, now: number): { text: string; tone: "info" | "warn" |
   return { text: docs ? "Dokumenty gotowe · wyślij aplikację" : "Poproś Claude o pakiet", tone: "calm" };
 }
 
-function StageList({ jobs, stages, openId, onOpen, pay }: { jobs: Job[]; stages: Status[]; openId?: string; onOpen: (id: string) => void; pay: B2bSettings }) {
-  const [now] = useState(() => Date.now());
+function StageList({ jobs, now, stages, openId, onOpen, pay }: { jobs: Job[]; now: number; stages: Status[]; openId?: string; onOpen: (id: string) => void; pay: B2bSettings }) {
   const groups = stages.map((s) => ({ s, list: jobs.filter((j) => j.status === s).sort(compareJobs) })).filter((g) => g.list.length);
   if (!groups.length) return <div className="placeholder">Tu pojawią się oferty, które oznaczysz jako Ciekawe.</div>;
   return (

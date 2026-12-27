@@ -26,7 +26,11 @@ export function Market() {
   useEffect(() => {
     let alive = true;
     api<MarketData>(`/api/insights?days=${days}`)
-      .then((d) => alive && setData(d))
+      .then((d) => {
+        if (!alive) return;
+        setData(d);
+        setError(undefined);
+      })
       .catch((e) => alive && setError((e as Error).message));
     return () => {
       alive = false;
@@ -267,7 +271,7 @@ function SalaryChart({ bands, minMonthly }: { bands: SalaryBand[]; minMonthly: n
                     <span className="val" style={{ left: x(b.p75) }}>
                       {k(b.median)}
                     </span>
-                    <span className="hit" style={{ left: x(b.p25), width: x(Math.max(b.p75 - b.p25, max * 0.02)) }}>
+                    <span className="hit" tabIndex={0} role="img" aria-label={`${SENIORITY_LABEL[lvl]}, ${CONTRACT_NAME[c]}: mediana ${k(b.median)} miesięcznie, połowa ofert ${k(b.p25)}–${k(b.p75)}, ${b.n} ${plural(b.n, "oferta", "oferty", "ofert")}`} style={{ left: x(b.p25), width: x(Math.max(b.p75 - b.p25, max * 0.02)) }}>
                       <span className="tip">
                         <b>
                           {SENIORITY_LABEL[lvl]} · {CONTRACT_NAME[c]}
@@ -317,7 +321,7 @@ function SkillsChart({ skills, total }: { skills: Insights["skills"]; total: num
       </div>
       <div className="hbars">
         {skills.map((s) => (
-          <div key={s.name} className={`hbar${s.inCv ? " have" : ""}`}>
+          <div key={s.name} className={`hbar${s.inCv ? " have" : ""}`} tabIndex={0} role="img" aria-label={`${s.name}: w ${s.count} z ${total} ofert (${pct(s.share)}), ${s.inCv ? "jest w Twoim CV lub profilu" : "nie ma go w CV ani w profilu"}`}>
             <span className="hbar-label">
               {s.inCv && "✓ "}
               {s.name}
@@ -348,7 +352,7 @@ function GapsChart({ gaps }: { gaps: Insights["gaps"] }) {
       {gaps.length ? (
         <div className="hbars">
           {gaps.map((g) => (
-            <div key={g.text} className="hbar">
+            <div key={g.text} className="hbar" tabIndex={0} role="img" aria-label={`${g.text}: brak w ${g.count} ocenionych ofertach`}>
               <span className="hbar-label">{g.text}</span>
               <span className="hbar-track">
                 <span className="hbar-fill" style={{ width: `${(g.count / max) * 100}%` }} />
@@ -455,7 +459,7 @@ function FunnelSection({ funnel }: { funnel: Funnel }) {
           {funnel.stages.map((s, i) => {
             const prev = i ? funnel.stages[i - 1].count : 0;
             return (
-              <div key={s.key} className="hbar">
+              <div key={s.key} className="hbar" tabIndex={0} role="img" aria-label={`${s.label}: ${s.count}${i > 0 && prev > 0 ? `, ${pct(s.count / prev)} z etapu „${funnel.stages[i - 1].label}”` : ""}`}>
                 <span className="hbar-label">{s.label}</span>
                 <span className="hbar-track">
                   <span className="hbar-fill" style={{ width: `${(s.count / max) * 100}%`, opacity: 1 - i * 0.12 }} />
@@ -477,12 +481,12 @@ function FunnelSection({ funnel }: { funnel: Funnel }) {
         <div>
           <div className="cols">
             {funnel.weekly.map((w) => (
-              <div key={w.week} className="col">
+              <div key={w.week} className="col" tabIndex={0} role="img" aria-label={`Tydzień od ${w.week}: ${w.applied} ${plural(w.applied, "aplikacja", "aplikacje", "aplikacji")}`}>
                 <span className="col-val">{w.applied || ""}</span>
                 <span className="col-bar" style={{ height: `${(w.applied / weekMax) * 100}%` }} />
                 <span className="col-label">{w.week.slice(8, 10)}.{w.week.slice(5, 7)}</span>
                 <span className="tip">
-                  Tydzień od {w.week}: {w.applied} {w.applied === 1 ? "aplikacja" : "aplikacji"}
+                  Tydzień od {w.week}: {w.applied} {plural(w.applied, "aplikacja", "aplikacje", "aplikacji")}
                 </span>
               </div>
             ))}
