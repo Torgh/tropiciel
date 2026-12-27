@@ -5,6 +5,7 @@
   "license": "AGPL-3.0-or-later",
   "description": "Osobisty tracker szukania pracy (IT i nie tylko): oferty z polskich portali, LinkedIna i Pracuj.pl na tablicy kanban, ocena dopasowania do CV przez Claude'a (MCP).",
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks || true",
     "dev": "next dev -H 127.0.0.1 -p 3100",
     "build": "next build",
     "start": "next start -H 127.0.0.1 -p 3100",

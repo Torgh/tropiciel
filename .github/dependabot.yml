@@ -1,5 +1,5 @@
-# Weekly dependency updates, grouped so minor and patch bumps arrive as one PR per ecosystem.
-# CI checks each PR; majors come separately, to be read before merging.
+# Weekly update pull requests, grouped so a normal week brings one or two, not one per package.
+# Security fixes come as their own pull requests as soon as an advisory is published.
 version: 2
 updates:
   - package-ecosystem: bun

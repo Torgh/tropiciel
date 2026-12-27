@@ -86,7 +86,7 @@ Więcej: [Skanowanie i filtry](https://github.com/Torgh/tropiciel/wiki/Skanowani
 |---|---|
 | **Na co dzień** | [Codzienna praca](https://github.com/Torgh/tropiciel/wiki/Codzienna-praca) · [Skanowanie i filtry](https://github.com/Torgh/tropiciel/wiki/Skanowanie-i-filtry) · [Ocena dopasowania](https://github.com/Torgh/tropiciel/wiki/Ocena-dopasowania) · [Aplikacja krok po kroku](https://github.com/Torgh/tropiciel/wiki/Aplikacja-krok-po-kroku) · [Kalkulator B2B i UoP](https://github.com/Torgh/tropiciel/wiki/Kalkulator-B2B-i-UoP) · [Rynek](https://github.com/Torgh/tropiciel/wiki/Rynek) |
 | **Konfiguracja** | [Instalacja i pierwsze kroki](https://github.com/Torgh/tropiciel/wiki/Instalacja-i-pierwsze-kroki) · [Praca z Claude](https://github.com/Torgh/tropiciel/wiki/Praca-z-Claude) · [Automatyzacja w Windows](https://github.com/Torgh/tropiciel/wiki/Automatyzacja-Windows) · [Dane i kopie zapasowe](https://github.com/Torgh/tropiciel/wiki/Dane-i-kopie-zapasowe) |
-| **Praca nad kodem** | [Kod i testy](https://github.com/Torgh/tropiciel/wiki/Kod-i-testy): budowa, polecenia i zasady zmian. `bun run check` uruchamia te same kroki, które musi przejść każdy pull request. |
+| **Praca nad kodem** | [Kod i testy](https://github.com/Torgh/tropiciel/wiki/Kod-i-testy): budowa, polecenia i zasady zmian. `bun run check` uruchamia te same kroki, które musi przejść każdy pull request. Jak zgłosić błąd albo wysłać zmianę: [Współpraca](CONTRIBUTING.md). |
 
 ## Bezpieczeństwo
 
@@ -95,10 +95,11 @@ Tropiciel to **osobista aplikacja lokalna**:
 - Serwer nasłuchuje tylko na `127.0.0.1`.
 - Oferty, profil i CV leżą w jednym folderze na Twoim dysku, poza repozytorium.
 - Treść CV i ofert trafia do Claude tylko wtedy, gdy dla Ciebie pracuje.
-- Dodawanie ofert z linku i przygotowywanie dokumentów przyjmują żądania wyłącznie z samej tablicy, więc inna strona otwarta w przeglądarce ich nie uruchomi.
+- Tablica odpowiada tylko na żądania skierowane do `localhost`, co chroni przed DNS rebinding.
+- Zmiany przyjmuje wyłącznie od samej siebie, więc inna strona otwarta w przeglądarce niczego nie zapisze ani nie usunie.
 - Tropiciel nie ma narzędzia do wysyłania aplikacji ani wiadomości.
 
-Nie wystawiaj tej aplikacji do internetu w obecnej postaci.
+Nie wystawiaj tej aplikacji do internetu w obecnej postaci. Znalazłeś(-aś) lukę? [Zgłoś ją prywatnie](SECURITY.md).
 
 ## Zastrzeżenia
 
