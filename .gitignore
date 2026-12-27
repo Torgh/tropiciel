@@ -13,6 +13,10 @@ next-env.d.ts
 data/
 *.pdf
 *.docx
+*.eml
+*.bak
+*.pem
+*.key
 
 # OS / edytor
 .DS_Store

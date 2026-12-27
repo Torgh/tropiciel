@@ -1,5 +1,5 @@
 # Every pull request and every push to main: the same checks as `bun run check`, as separate steps so a failure
-# names what broke. Personal data never reaches CI: the tests use a temporary TROPICIEL_HOME.
+# names what broke, plus the tests on Windows. Personal data never reaches CI: the tests use a temporary TROPICIEL_HOME.
 name: CI
 
 on:
@@ -8,30 +8,64 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# A new push to the same branch cancels the run that is still going.
+# A new push to a pull request cancels the run for the previous push. Runs on main always finish,
+# so every merged commit is checked even when two merges land a few seconds apart.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
+# Actions are pinned to a commit (the version tag can be moved); Dependabot keeps them up to date.
 jobs:
+  # Changes to the README and other documents only: nothing to build or test, just the links.
+  changes:
+    name: Co się zmieniło
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.changes.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: echo "docs_only=$(sh .github/scripts/docs-only.sh "$BASE" "$HEAD")" | tee -a "$GITHUB_OUTPUT"
+
+  # Links between the files and to headings. Not the internet: other sites' hiccups would fail it.
+  links:
+    name: Linki w dokumentach
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          args: --offline --include-fragments --no-progress './*.md' './.github/*.md'
+
+  # The jobs below are skipped one by one when only documents changed: a required check that is skipped passes.
+  # !cancelled(): if "Co się zmieniło" itself fails, everything runs.
   check:
     name: Typecheck, lint, testy, build
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.2
 
       - name: Cache (Bun, Next.js)
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.bun/install/cache
@@ -59,3 +93,36 @@ jobs:
         run: bun run build
         env:
           TROPICIEL_HOME: ${{ runner.temp }}/tropiciel
+
+  windows:
+    name: Testy na Windows
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-
+      - run: bun install --frozen-lockfile
+      - run: bun run test
+        env:
+          TROPICIEL_HOME: ${{ runner.temp }}/tropiciel
+
+  # A pull request that adds a dependency with a known high or critical vulnerability fails here.
+  dependencies:
+    name: Przegląd zależności
+    needs: changes
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.docs_only != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
