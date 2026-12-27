@@ -8,6 +8,7 @@ import { DOC_KINDS, DOC_LABEL, EVENT_ICON, EVENT_LABEL, type DocKind, type Event
 import { api } from "./api";
 import { CvCheckBox } from "./CvCheckBox";
 import { Markdown } from "./Markdown";
+import { CopyButton } from "./ui";
 import { ReviseCv, TailorButton } from "./Tailor";
 
 const MANUAL_KINDS: Exclude<EventKind, "status">[] = ["note", "follow_up", "reply", "interview_invite", "task", "rejection", "offer"];
@@ -57,7 +58,7 @@ export function Timeline({ job, onChanged }: { job: Job; onChanged: () => void }
               </option>
             ))}
           </select>
-          <input type="text" placeholder="Co się stało? np. Telefon od rekrutera" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
+          <input type="text" aria-label="Co się stało" placeholder="Co się stało? np. Telefon od rekrutera" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
           {(kind === "interview_invite" || kind === "task" || kind === "offer") && (
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} title={kind === "task" ? "Termin" : "Data"} />
           )}
@@ -107,7 +108,6 @@ export function Documents({ job, skills, onChanged }: { job: Job; skills?: Skill
   const interview = job.status === "interview" || job.status === "offer";
   const [tab, setTab] = useState<DocKind>(interview && job.documents?.prep ? "prep" : (available[0] ?? "cv"));
   const [editing, setEditing] = useState<string>();
-  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string>();
   const [showSent, setShowSent] = useState(false);
   const sentDoc = job.sent?.documents[tab];
@@ -148,13 +148,6 @@ export function Documents({ job, skills, onChanged }: { job: Job; skills?: Skill
     }
   };
 
-  const copy = async () => {
-    if (!doc) return;
-    await navigator.clipboard.writeText(markdownToText(doc.markdown));
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  };
-
   return (
     <section className="box docs">
       <div className="docs-head">
@@ -177,9 +170,7 @@ export function Documents({ job, skills, onChanged }: { job: Job; skills?: Skill
             <a className="btn small" href={`/api/docs?${query}&format=docx`}>
               DOCX
             </a>
-            <button className="btn small" onClick={copy}>
-              {copied ? "Skopiowano ✓" : "Kopiuj tekst"}
-            </button>
+            <CopyButton text={markdownToText(doc.markdown)} label="Kopiuj tekst" />
             {tab === "message" && job.contact?.email && (
               <a className="btn small" href={`mailto:${encodeURIComponent(job.contact.email)}?subject=${encodeURIComponent(`Aplikacja: ${job.title}`)}&body=${encodeURIComponent(markdownToText(doc.markdown))}`}>
                 Napisz e-mail
@@ -203,7 +194,7 @@ export function Documents({ job, skills, onChanged }: { job: Job; skills?: Skill
           {tab === "cv" && preparing && editing === undefined && <ReviseCv job={job} cvText={skills?.cv?.text} cvHash={skills?.cv?.hash} skills={skills?.skills ?? []} />}
           {editing !== undefined && !viewSent ? (
             <div className="doc-edit">
-              <textarea rows={18} value={editing} onChange={(e) => setEditing(e.target.value)} spellCheck />
+              <textarea aria-label={DOC_LABEL[tab]} rows={18} value={editing} onChange={(e) => setEditing(e.target.value)} spellCheck />
               <div className="actions-row">
                 <span className="muted small"># nagłówek · ## sekcja · - punkt · **pogrubienie**</span>
                 <button className="btn primary small" style={{ marginLeft: "auto" }} onClick={save}>

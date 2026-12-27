@@ -21,7 +21,7 @@ import { Icon } from "./ui";
 type Tab = AppTab;
 
 export function App() {
-  const { data, error, setError, load, update, undo, undoLast, dismissUndo } = useBoard();
+  const { data, error, dismissError, load, update, undo, undoLast, dismissUndo } = useBoard();
   const { nav, go } = useBoardNav();
   const [scanning, setScanning] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -105,9 +105,9 @@ export function App() {
       />
 
       {(error || scanMsg) && (
-        <div className={`notice${error ? " bad" : ""}`}>
+        <div className={`notice${error ? " bad" : ""}`} role={error ? "alert" : "status"}>
           {error ? `Błąd: ${error}` : scanMsg}
-          <button className="btn ghost small" onClick={() => (error ? setError(undefined) : setScanMsg(undefined))} aria-label="Zamknij">
+          <button className="btn ghost small" onClick={() => (error ? dismissError() : setScanMsg(undefined))} aria-label="Zamknij">
             ✕
           </button>
         </div>
@@ -149,7 +149,7 @@ export function App() {
             }
           />
         ) : (
-          <Pipeline openId={nav.job} onOpen={select} jobs={jobs} skills={skills} cvHash={data.profile.cvHash} companies={companies} pay={pay} onUpdate={update} onReload={load} />
+          <Pipeline openId={nav.job} onOpen={select} jobs={jobs} now={Date.parse(data.now)} skills={skills} cvHash={data.profile.cvHash} companies={companies} pay={pay} onUpdate={update} onReload={load} />
         )}
       </main>
 

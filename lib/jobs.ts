@@ -1,4 +1,5 @@
 import { followUpState, MAX_FOLLOW_UPS } from "./followup";
+import { localDay } from "./format";
 import { bestMonthly } from "./salary";
 import { allSteps, isTask } from "./steps";
 import { ABROAD, type CompanyInfo, type TargetCompany, type Job, type JobInput, type Profile, type Seniority, type Status, type WorkMode } from "./types";
@@ -289,7 +290,7 @@ export function companyResearch(companies: Record<string, CompanyInfo> | undefin
 export function todos(jobs: Job[], cvHash: string | undefined, now = Date.now(), companies?: Record<string, CompanyInfo>): Todo[] {
   const out: Todo[] = [];
   const researchAsked = new Set<string>();
-  const today = new Date(now).toISOString().slice(0, 10);
+  const today = localDay(new Date(now));
   for (const j of jobs) {
     const who = `${j.title} @ ${j.company}`;
     // The day after an interview its card asks how it went, instead of repeating the old date.

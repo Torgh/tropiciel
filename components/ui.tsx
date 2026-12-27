@@ -58,8 +58,8 @@ export function Logo({ src, name, size = 36 }: { src?: string; name: string; siz
   );
 }
 
-/** Copies the sentence to paste into Claude: the board itself has no access to it. */
-export function CopyPrompt({ text, label = "Kopiuj polecenie dla Claude" }: { text: string; label?: string }) {
+/** A button that copies text and says whether it worked. */
+export function CopyButton({ text, label, title }: { text: string; label: string; title?: string }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   const copy = async () => {
     try {
@@ -71,10 +71,15 @@ export function CopyPrompt({ text, label = "Kopiuj polecenie dla Claude" }: { te
     setTimeout(() => setState("idle"), 2000);
   };
   return (
-    <button className="btn small" onClick={copy} title={text}>
+    <button className="btn small" onClick={copy} title={title}>
       {state === "copied" ? "Skopiowano" : state === "failed" ? "Nie udało się skopiować" : label}
     </button>
   );
+}
+
+/** Copies the sentence to paste into Claude: the board itself has no access to it. */
+export function CopyPrompt({ text, label = "Kopiuj polecenie dla Claude" }: { text: string; label?: string }) {
+  return <CopyButton text={text} label={label} title={text} />;
 }
 
 export function Kbd({ children }: { children: React.ReactNode }) {

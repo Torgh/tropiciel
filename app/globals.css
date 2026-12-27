@@ -469,6 +469,9 @@ textarea {
   min-height: 0;
 }
 .row {
+  /* Long inboxes: rows outside the view are not laid out. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 92px;
   display: flex;
   gap: 12px;
   width: 100%;
@@ -959,12 +962,18 @@ a.rating:hover {
   align-items: center;
 }
 .dropzone {
+  display: block;
+  position: relative;
   border: 2px dashed var(--border-strong);
   border-radius: var(--radius);
   padding: 26px;
   text-align: center;
   cursor: pointer;
   background: var(--surface-2);
+}
+.dropzone:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .dropzone:hover,
 .dropzone.over {
@@ -1744,7 +1753,9 @@ a.rating:hover {
   box-shadow: var(--shadow-lg);
 }
 .hit:hover .tip,
-.hbar:hover .tip {
+.hit:focus-visible .tip,
+.hbar:hover .tip,
+.hbar:focus-visible .tip {
   display: block;
 }
 .viz-two {
@@ -1927,7 +1938,8 @@ a.rating:hover {
   font-size: 11px;
   color: var(--muted);
 }
-.col:hover .tip {
+.col:hover .tip,
+.col:focus-visible .tip {
   display: block;
 }
 .cols + .muted {

@@ -5,6 +5,7 @@ import { AFTER_INTERVIEW_DAYS, FOLLOW_UP_DAYS, followUpDraft, followUpState, app
 import { peopleSearch } from "@/lib/send";
 import type { Job } from "@/lib/types";
 import { api } from "./api";
+import { CopyButton } from "./ui";
 
 /** A ready reminder for an application without an answer: copy it or open it in the mail app, then mark it sent. */
 export function FollowUp({ job, cvText, matched, onChanged }: { job: Job; cvText?: string; matched: string[]; onChanged: () => void }) {
@@ -13,16 +14,10 @@ export function FollowUp({ job, cvText, matched, onChanged }: { job: Job; cvText
   const draft = useMemo(() => followUpDraft(job, { name: applicantName(job, cvText), matched }), [job, cvText, matched]);
   const [open, setOpen] = useState(false);
   const [body, setBody] = useState<string>();
-  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string>();
   if (!state) return null;
   const text = body ?? draft.body;
 
-  const copy = async () => {
-    await navigator.clipboard.writeText(`${draft.subject}\n\n${text}`);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  };
   const markSent = async () => {
     try {
       await api("/api/jobs/events", {
@@ -69,11 +64,9 @@ export function FollowUp({ job, cvText, matched, onChanged }: { job: Job; cvText
           <div className="followup-subject small">
             <span className="muted">Temat:</span> {draft.subject}
           </div>
-          <textarea rows={9} value={text} onChange={(e) => setBody(e.target.value)} spellCheck />
+          <textarea aria-label="Treść wiadomości" rows={9} value={text} onChange={(e) => setBody(e.target.value)} spellCheck />
           <div className="actions-row">
-            <button className="btn small" onClick={copy}>
-              {copied ? "Skopiowano ✓" : "Kopiuj"}
-            </button>
+            <CopyButton text={`${draft.subject}\n\n${text}`} label="Kopiuj" />
             <a className="btn small" href={`mailto:${contact ? encodeURIComponent(contact) : ""}?subject=${encodeURIComponent(draft.subject)}&body=${encodeURIComponent(text)}`}>
               Otwórz w poczcie
             </a>

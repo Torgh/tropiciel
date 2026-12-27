@@ -93,7 +93,8 @@ function cleanStep(step: NextStep | null | undefined): NextStep | undefined {
 export function applyPatch(job: Job, patch: JobPatch, now = new Date().toISOString(), by: JobEvent["by"] = "app", recordStatus = true, statusAt = now) {
   // An application noted days after it went out: its silence counts from the day it was sent.
   const sentEarlier = patch.appliedAt && patch.appliedAt < now.slice(0, 10) ? `${patch.appliedAt}T12:00:00.000Z` : undefined;
-  if (sentEarlier && patch.status === "applied") statusAt = sentEarlier;
+  // Noon stands in only when the hour is not known.
+  if (sentEarlier && patch.status === "applied") statusAt = statusAt === now ? sentEarlier : statusAt;
   else if (sentEarlier && job.status === "applied" && !patch.status) {
     job.statusChangedAt = sentEarlier;
     const sent = job.events?.findLast((e) => e.kind === "sent" && e.by === "app");
