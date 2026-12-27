@@ -525,10 +525,14 @@ export async function offerState(source: SourceId, url: string): Promise<OfferSt
     );
   }
   if (source === "bulldogjob") {
+    // Only the portal's own pages are asked, whatever link the card or a redirect gives.
+    if (sourceOf(url) !== "bulldogjob") return undefined;
     // A removed offer redirects to the list of all offers; a live one at most to its full address.
-    const target = await redirectOf(url);
-    if (target && /^\/companies\/jobs\/?$/.test(new URL(target, url).pathname)) return { live: false };
-    return fetchText(target ? new URL(target, url).href : url).then((html) => {
+    const page = new URL((await redirectOf(url)) ?? url, url);
+    if (sourceOf(page.href) !== "bulldogjob") return undefined;
+    if (/^\/companies\/jobs\/?$/.test(page.pathname)) return { live: false };
+    // A further redirect is not followed: it gives an empty page, so the answer is "unknown".
+    return fetchText(page.href, { redirect: "manual" }, 20_000, {}).then((html) => {
       const m = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
       const job = m && (JSON.parse(m[1]) as { props?: { pageProps?: { data?: { job?: { state?: string; endsAt?: string; publishedAt?: string } } } } }).props?.pageProps?.data?.job;
       if (!job?.state) return undefined;

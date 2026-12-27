@@ -80,6 +80,26 @@ describe("checkOffers", () => {
     expect(asked).toEqual([]);
   });
 
+  it("asks Bulldogjob only at its own address", async () => {
+    await board(
+      card("local", "bulldogjob", { url: "http://192.168.1.1/companies/jobs", links: [{ source: "bulldogjob", url: "http://192.168.1.1/companies/jobs" }] }),
+      card("away", "bulldogjob"),
+      card("twice", "bulldogjob"),
+      card("moved", "bulldogjob"),
+    );
+    const to = (location: string) => new Response(null, { status: 302, headers: { location } });
+    answer = (url, init) => {
+      if (url.endsWith("away")) return to("http://192.168.1.1/companies/jobs");
+      if (url.endsWith("twice")) return init?.method === "HEAD" ? new Response(null) : to("http://192.168.1.1/");
+      if (url.endsWith("moved")) return to("/companies/jobs/moved-em");
+      return bulldogPage({ state: "archived" });
+    };
+    const r = await checkOffers();
+    expect(asked.every((u) => u.startsWith("https://bulldogjob.pl/"))).toBe(true);
+    expect(r.errors).toEqual([]);
+    expect(r.gone.map((j) => j.id)).toEqual(["moved"]);
+  });
+
   it("does not call an offer gone when the portal refuses, changes its page, or another portal still has it", async () => {
     const two = card("two", "justjoin");
     two.links.push({ source: "nofluff", url: "https://nofluffjobs.com/pl/job/two" });
